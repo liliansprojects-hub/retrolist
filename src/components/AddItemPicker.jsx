@@ -10,7 +10,7 @@ import { ALL_ITEM_KINDS, subKindsOf } from '@/lib/itemKinds';
 // list-types as the main page (so you can drop any sub-list inside); in a
 // feature list it offers type-specific item options (todo→todo/checklist/list,
 // movie→movie/series/drama, habit→exercise/saving/habit, …).
-const FOLDER_LIST = [
+export const FOLDER_LIST = [
   { kind: 'folder', label: 'folder', icon: Folder },
   { kind: 'todo', label: 'todo', icon: CheckSquare },
   { kind: 'list', label: 'list', icon: List },
@@ -41,11 +41,13 @@ const OPTIONS = {
 
 export { ALL_ITEM_KINDS };
 
-export default function AddItemPicker({ folderType, onSelect }) {
+export default function AddItemPicker({ folderType, onSelect, onSelectFolder }) {
   const [open, setOpen] = useState(false);
   const opts = OPTIONS[folderType] || OPTIONS.list;
   if (!opts || !opts.length) return null;
   const isFolder = folderType === 'folder';
+  // inside any other list the + also offers new lists / folders (below the items), so a folder can always hold more folders
+  const folderOpts = onSelectFolder && !isFolder ? FOLDER_LIST : null;
 
   return (
     <>
@@ -73,6 +75,19 @@ export default function AddItemPicker({ folderType, onSelect }) {
                 </button>
               ))}
             </div>
+            {folderOpts && (
+              <>
+                <h3 className="text-sm font-semibold text-muted-foreground mt-5 mb-3 lowercase">new list or folder</h3>
+                <div className="grid grid-cols-3 gap-3">
+                  {folderOpts.map((o) => (
+                    <button key={o.kind} onClick={() => { setOpen(false); onSelectFolder(o.kind); }} className="touch-44 flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl bg-background border border-border active:scale-95 transition-transform icon-no-select">
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-muted"><o.icon className="w-5 h-5 text-foreground" /></div>
+                      <span className="text-[10px] font-medium text-muted-foreground lowercase">{o.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

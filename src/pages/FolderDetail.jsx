@@ -2,13 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Plus, Share2, Pencil, Pin, Link as LinkIcon, FolderInput, Copy, ListPlus, Folder as FolderIcon, CheckSquare, List, Star, MapPin, Bell, StickyNote, Palette, Repeat, Calendar, Book, Film, Map as MapIcon, BookHeart, Images, X } from 'lucide-react';
 import {
-  getFolder, getFolders, getChildFolders, addItem, updateItem, deleteItem, moveItem, copyItem, moveItemToRoot, copyItemToRoot, moveFolder, copyFolder, addFolder, updateFolder, deleteFolder, trashFolders, reorderChecklist, reorderItemsByIndex, reorderChildFoldersByIndex, LIST_TYPES,
+  getFolder, getFolders, getChildFolders, addItem, updateItem, deleteItem, moveItem, copyItem, moveItemToRoot, copyItemToRoot, moveFolder, copyFolder, addFolder, updateFolder, deleteFolder, trashFolders, reorderChecklist, reorderItemsByIndex, reorderChildFoldersByIndex, LIST_TYPES, canHold,
 } from '@/lib/store';
 import { parentOf } from '@/lib/itemKinds';
 import AlbumView from '@/components/AlbumView';
 import FolderEditModal from '@/components/FolderEditModal';
 import FolderPicker from '@/components/FolderPicker';
-import AddItemPicker, { ALL_ITEM_KINDS } from '@/components/AddItemPicker';
+import AddItemPicker, { FOLDER_LIST } from '@/components/AddItemPicker';
 import ItemEditor from '@/components/ItemEditor';
 import ShareDialog from '@/components/ShareDialog';
 import ItemsList from '@/components/ItemsList';
@@ -151,13 +151,15 @@ export default function FolderDetail() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="flex gap-2">
-            <button
-              onClick={() => setCreateSheetOpen(true)}
-              className="w-8 h-8 rounded-full bg-foreground text-background flex items-center justify-center"
-              aria-label="new list or folder"
-            >
-              <ListPlus className="w-3.5 h-3.5" />
-            </button>
+            {canHold(folder) && (
+              <button
+                onClick={() => setCreateSheetOpen(true)}
+                className="w-8 h-8 rounded-full bg-foreground text-background flex items-center justify-center"
+                aria-label="new list or folder"
+              >
+                <ListPlus className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               onClick={() => updateFolder(id, { pinned: !folder.pinned })}
               className={`w-8 h-8 rounded-full flex items-center justify-center ${folder.pinned ? 'bg-foreground text-background' : 'bg-muted'}`}
@@ -295,8 +297,8 @@ export default function FolderDetail() {
         onClose={() => setPicker(null)}
         onSelect={handleFolderPicker}
       />
-      {!isReminder && !editOpen && !childType && !picker && !editingItem && !createSheetOpen && !shareOpen && (
-        <AddItemPicker folderType={folder.type} onSelect={(kind) => { if (isFolder) setChildType(kind); else handleAddItem(kind); }} />
+      {!isReminder && canHold(folder) && !editOpen && !childType && !picker && !editingItem && !createSheetOpen && !shareOpen && (
+        <AddItemPicker folderType={folder.type} onSelect={(kind) => { if (isFolder) setChildType(kind); else handleAddItem(kind); }} onSelectFolder={(kind) => setChildType(kind)} />
       )}
 
       {editingItem && (
@@ -319,10 +321,10 @@ export default function FolderDetail() {
           <div className="relative w-full max-w-lg max-h-[80vh] overflow-y-auto no-scrollbar bg-card rounded-t-3xl border-t border-border p-5 pb-8 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setCreateSheetOpen(false)} className="touch-44 absolute top-3 right-3 w-8 h-8 rounded-full bg-foreground text-background flex items-center justify-center"><X className="w-4 h-4" /></button>
             <div className="w-10 h-1 rounded-full bg-muted mx-auto mb-4" />
-            <h3 className="text-sm font-semibold text-muted-foreground mb-3 lowercase">new item</h3>
+            <h3 className="text-sm font-semibold text-muted-foreground mb-3 lowercase">new list or folder</h3>
             <div className="grid grid-cols-3 gap-3">
-              {ALL_ITEM_KINDS.map((it) => (
-                <button key={it.kind} onClick={() => { handleAddItem(it.kind); setCreateSheetOpen(false); }} className="touch-44 flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl bg-background border border-border active:scale-95 transition-transform icon-no-select">
+              {FOLDER_LIST.map((it) => (
+                <button key={it.kind} onClick={() => { setChildType(it.kind); setCreateSheetOpen(false); }} className="touch-44 flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl bg-background border border-border active:scale-95 transition-transform icon-no-select">
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-muted"><it.icon className="w-5 h-5 text-foreground" /></div>
                   <span className="text-[10px] font-medium text-muted-foreground lowercase">{it.label}</span>
                 </button>

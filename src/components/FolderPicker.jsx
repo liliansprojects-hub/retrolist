@@ -33,8 +33,6 @@ export default function FolderPicker({
   const commitCreate = () => {
     const name = newName.trim();
     if (!name) return;
-    // same rule as the normal folder editor: no two folders with the same name
-    if (getFolders().some((f) => (f.name || '').trim().toLowerCase() === name.toLowerCase())) { setCreateErr('a folder with that name already exists'); return; }
     const made = addFolder({
       name, type: 'folder', color: '#f4f4f5', cover: null, emoji: '', size: 'portrait', subtitle: '',
       ...(creating ? { parent_id: creating } : {}),

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronRight, MoreVertical, Pin } from 'lucide-react';
 import { Image } from '@/components/ui/image';
 import { cn } from '@/lib/utils';
-import { BLOCK_SIZES, LIST_TYPES } from '@/lib/store';
+import { BLOCK_SIZES, LIST_TYPES, countItemsDeep, isLeafFolder } from '@/lib/store';
 
 function readableText(hex) {
   if (!hex || hex[0] !== '#') return '#fff';
@@ -18,7 +18,9 @@ function readableText(hex) {
 }
 
 export default function FolderCard({ folder, onClick, onMenu, fill }) {
-  const itemCount = folder.items?.length || 0;
+  // everything inside, however deeply nested — and none at all for a note (it is an item itself)
+  const showCount = !isLeafFolder(folder);
+  const itemCount = showCount ? countItemsDeep(folder.id) : 0;
   const coverPhoto = folder.cover;
   const bgColor = folder.color || '#f4f4f5';
   const isReminder = folder.type === 'reminder';
@@ -84,9 +86,11 @@ export default function FolderCard({ folder, onClick, onMenu, fill }) {
           {folder.subtitle && (
             <p className="text-[11px] lowercase opacity-90 mt-0.5 line-clamp-1">{folder.subtitle}</p>
           )}
-          <p className="text-[10px] lowercase opacity-70 mt-0.5">
-            {itemCount} {itemCount === 1 ? 'item' : 'items'}
-          </p>
+          {showCount && (
+            <p className="text-[10px] lowercase opacity-70 mt-0.5">
+              {itemCount} {itemCount === 1 ? 'item' : 'items'}
+            </p>
+          )}
         </div>
       )}
 

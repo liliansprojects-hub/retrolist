@@ -10,6 +10,10 @@
 //   - postcodes.io   — exact UK postcode lookup
 // Everything except Google is OpenStreetMap data, so a business nobody has added to OSM can only be
 // found through Google Places.
+//
+// A typed search is also tried in simpler forms ("orchard heights accommodation bristol" → "orchard heights
+// bristol" → "orchard heights"), because the name of a building or company is what the map data holds, not the
+// kind of place it is. All the answers are then ranked by how many of the typed words they match.
 
 import { COUNTRIES, codeForCc, emptyFields } from '@/lib/addressFormats';
 import { getUserBias } from '@/lib/userBias';
@@ -41,7 +45,7 @@ function build(id, country, fields, lat, lng, poiName) {
 // it for apartment / unit numbers, Australia keeps the suburb in the city box)
 const lineTwoOk = (country) => !['US', 'CA', 'AU'].includes(country);
 
-const NOT_A_PLACE_NAME = new Set(['place', 'highway', 'boundary', 'postcode', 'building']);
+const NOT_A_PLACE_NAME = new Set(['place', 'highway', 'boundary', 'postcode']);
 
 function fromNominatim(item) {
   const a = item.address || {};
@@ -148,7 +152,7 @@ async function viaPhoton(q, cc, signal) {
   try {
     const bias = getUserBias();
     const loc = bias ? `&lat=${bias.lat}&lon=${bias.lng}&location_bias_scale=0.4` : '';
-    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en${loc}`, { signal });
+    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en${loc}`, { signal });
     const data = await res.json();
     return (data.features || []).map(fromPhoton).filter((r) => r.lat != null && (!cc || COUNTRIES[r.country]?.cc === cc));
   } catch { return []; }
@@ -156,22 +160,62 @@ async function viaPhoton(q, cc, signal) {
 
 async function viaNominatim(q, cc, signal) {
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=en&q=${encodeURIComponent(q)}${cc ? `&countrycodes=${cc}` : ''}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=en&q=${encodeURIComponent(q)}${cc ? `&countrycodes=${cc}` : ''}`;
     const res = await fetch(url, { signal });
     const data = await res.json();
     return Array.isArray(data) ? data.map(fromNominatim).filter((r) => r.lat != null) : [];
   } catch { return []; }
 }
 
+// words that describe the KIND of place rather than its name — dropped to make extra, simpler searches
+const GENERIC = new Set([
+  'accommodation', 'accomodation', 'accommodations', 'apartment', 'apartments', 'flat', 'flats', 'halls', 'hall', 'student',
+  'residence', 'residences', 'building', 'hotel', 'hostel', 'restaurant', 'cafe', 'café', 'shop', 'store', 'company', 'office',
+  'near', 'in', 'at', 'the', 'uk', 'england', 'address', 'location', 'around', 'of', 'and',
+]);
+const words = (str) => String(str || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+
+// the typed search first, then simpler versions of it (never more than three)
+export function searchVariants(q) {
+  const tokens = words(q);
+  const core = tokens.filter((t) => !GENERIC.has(t));
+  const out = [q];
+  if (core.length && core.length < tokens.length) out.push(core.join(' '));
+  if (core.length >= 3) out.push(core.slice(0, -1).join(' ')); // the name without the town on the end
+  return [...new Set(out.map((v) => v.trim()).filter((v) => v.length >= 3))].slice(0, 3);
+}
+
+const kmBetween = (a, b) => {
+  const rad = (d) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+
+// higher = a better match for what was typed: share of the typed words found in the result (the name counts
+// double), a little extra for being near the person
+export function relevance(r, q, bias) {
+  const typed = words(q).filter((t) => !GENERIC.has(t));
+  if (!typed.length) return 0;
+  const name = words(r.poiName || r.title || r.fields.line1).join(' ');
+  const rest = words(`${r.sub} ${r.fields.city} ${r.fields.county} ${r.fields.postcode}`).join(' ');
+  let score = 0;
+  typed.forEach((t) => { if (name.includes(t)) score += 2; else if (rest.includes(t)) score += 1; });
+  score /= typed.length * 2;
+  if (name && name.includes(typed.join(' '))) score += 0.5; // the whole name, in order
+  if (bias && r.lat != null) score += 0.25 * Math.max(0, 1 - kmBetween(bias, r) / 60);
+  return score;
+}
+
 export async function searchAddresses(query, countryCode, { signal } = {}) {
   const q = String(query || '').trim();
   if (q.length < 3) return [];
   const cc = countryCode && COUNTRIES[countryCode] ? COUNTRIES[countryCode].cc : '';
+  const variants = searchVariants(q);
   const lists = await Promise.all([
     countryCode === 'GB' ? viaPostcodesIo(q, signal) : [],
     viaGoogle(q, cc, signal),
-    viaPhoton(q, cc, signal),
-    viaNominatim(q, cc, signal),
+    ...variants.map((v) => viaPhoton(v, cc, signal)),
+    ...variants.slice(0, 2).map((v) => viaNominatim(v, cc, signal)),
   ]);
   const seen = new Set();
   const out = [];
@@ -183,5 +227,10 @@ export async function searchAddresses(query, countryCode, { signal } = {}) {
     seen.add(key); seen.add(near);
     out.push(r);
   });
-  return out.slice(0, 8);
+  const bias = getUserBias();
+  // an exact postcode answer stays on top; everything else is ordered by relevance (ties keep source order)
+  const ranked = out.map((r, i) => ({ r, i, s: String(r.id).startsWith('pc-') ? 99 : relevance(r, q, bias) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.r);
+  return ranked.slice(0, 10);
 }

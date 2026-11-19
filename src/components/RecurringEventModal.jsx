@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X, ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, ChevronLeft, ChevronRight, Calendar as CalendarIcon, Trash2 } from 'lucide-react';
+import { getEventSeries } from '@/lib/store';
 import ColorPicker from './ColorPicker';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +20,7 @@ function toDateStr(d) {
 const PAST_DAYS = 365;
 const FUTURE_DAYS = 365 * 2;
 
-function datesForWeekday(weekday) {
+export function datesForWeekday(weekday) {
   const dates = [];
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -32,31 +33,70 @@ function datesForWeekday(weekday) {
   return dates;
 }
 
-export default function RecurringEventModal({ open, onClose, onSave }) {
+// one modal for both adding and editing. pass `event` to edit one: a repeating series can be changed
+// as a whole ("every day") or just this one day, and every event has an optional from / to time.
+export default function RecurringEventModal({ open, onClose, onSave, onDelete, event }) {
+  const editing = !!event;
   const [name, setName] = useState('');
   const [subheading, setSubheading] = useState('');
   const [color, setColor] = useState('#3b82f6');
+  const [time, setTime] = useState('');
+  const [endTime, setEndTime] = useState('');
   const [mode, setMode] = useState('weekday'); // 'weekday' | 'custom'
   const [weekday, setWeekday] = useState(new Date().getDay());
   const [customDates, setCustomDates] = useState([]); // array of 'yyyy-mm-dd'
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calMonth, setCalMonth] = useState(new Date());
+  const [scope, setScope] = useState('all'); // editing a series: 'all' days | 'one' day
+  const [seriesSize, setSeriesSize] = useState(1);
+
+  // load the event being edited (or blank values for a new one)
+  useEffect(() => {
+    if (!open) return;
+    if (!event) {
+      setName(''); setSubheading(''); setColor('#3b82f6'); setTime(''); setEndTime('');
+      setMode('weekday'); setWeekday(new Date().getDay());
+      setCustomDates([]); setCalendarOpen(false); setCalMonth(new Date());
+      setScope('all'); setSeriesSize(1);
+      return;
+    }
+    const series = getEventSeries(event);
+    const dates = series.map((e) => e.date).sort();
+    setName(event.name || ''); setSubheading(event.subheading || ''); setColor(event.color || '#3b82f6');
+    setTime(event.time || ''); setEndTime(event.endTime || '');
+    setSeriesSize(series.length || 1);
+    setScope(series.length > 1 ? 'all' : 'one');
+    const days = new Set(dates.map((d) => new Date(d + 'T00:00:00').getDay()));
+    const weekly = event.recMode === 'weekday' || (event.recMode == null && dates.length >= 8 && days.size === 1);
+    setMode(weekly ? 'weekday' : 'custom');
+    setWeekday(event.recWeekday != null ? event.recWeekday : (new Date((event.date || toDateStr(new Date())) + 'T00:00:00').getDay()));
+    setCustomDates(dates.length ? dates : [event.date].filter(Boolean));
+    setCalendarOpen(false);
+    setCalMonth(event.date ? new Date(event.date + 'T00:00:00') : new Date());
+  }, [open, event]);
 
   if (!open) return null;
 
   const reset = () => {
-    setName(''); setSubheading(''); setColor('#3b82f6');
+    setName(''); setSubheading(''); setColor('#3b82f6'); setTime(''); setEndTime('');
     setMode('weekday'); setWeekday(new Date().getDay());
     setCustomDates([]); setCalendarOpen(false); setCalMonth(new Date());
   };
 
   const handleClose = () => { reset(); onClose(); };
 
+  const oneDayOnly = editing && scope === 'one';
+
   const handleSave = () => {
     if (!name.trim()) return;
+    const base = { name: name.trim(), subheading: subheading.trim(), color, time, endTime };
+    if (oneDayOnly) {
+      onSave({ ...base, scope: 'one' });
+      return;
+    }
     const dates = mode === 'weekday' ? datesForWeekday(weekday) : customDates;
     if (!dates.length) return;
-    onSave({ name: name.trim(), subheading: subheading.trim(), color, dates });
+    onSave({ ...base, scope: 'all', dates, mode, weekday: mode === 'weekday' ? weekday : null });
     reset();
   };
 
@@ -80,7 +120,7 @@ export default function RecurringEventModal({ open, onClose, onSave }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold lowercase">events</h3>
+          <h3 className="text-base font-semibold lowercase">{editing ? 'edit event' : 'events'}</h3>
           <button onClick={handleClose} className="touch-44 p-1 rounded-full">
             <X className="w-5 h-5 text-muted-foreground" />
           </button>
@@ -100,8 +140,30 @@ export default function RecurringEventModal({ open, onClose, onSave }) {
             placeholder="subheading"
             className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
           />
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">from</label>
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">to</label>
+              <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground" />
+            </div>
+          </div>
           <ColorPicker value={color} onChange={setColor} label="event colour" />
 
+          {editing && seriesSize > 1 && (
+            <div className="flex gap-2 p-1 rounded-xl bg-muted">
+              <button onClick={() => setScope('all')} className={scope === 'all' ? 'touch-44 flex-1 py-2 rounded-lg bg-card text-xs font-semibold lowercase' : 'touch-44 flex-1 py-2 rounded-lg text-xs font-medium lowercase text-muted-foreground'}>
+                all {seriesSize} days
+              </button>
+              <button onClick={() => setScope('one')} className={scope === 'one' ? 'touch-44 flex-1 py-2 rounded-lg bg-card text-xs font-semibold lowercase' : 'touch-44 flex-1 py-2 rounded-lg text-xs font-medium lowercase text-muted-foreground'}>
+                only this day
+              </button>
+            </div>
+          )}
+
+          {!oneDayOnly && (<>
           <div className="flex gap-2 p-1 rounded-xl bg-muted">
             <button
               onClick={() => setMode('weekday')}
@@ -186,18 +248,24 @@ export default function RecurringEventModal({ open, onClose, onSave }) {
               )}
             </div>
           )}
+          </>)}
         </div>
 
         <div className="flex gap-2 mt-5">
+          {editing && onDelete && (
+            <button onClick={() => onDelete(oneDayOnly ? 'one' : 'all')} className="touch-44 w-12 shrink-0 rounded-2xl bg-muted text-destructive flex items-center justify-center" aria-label={oneDayOnly ? 'delete this day' : 'delete all days'}>
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
           <button onClick={handleClose} className="touch-44 flex-1 py-3 rounded-2xl bg-muted text-muted-foreground text-sm font-medium lowercase">
             cancel
           </button>
           <button
             onClick={handleSave}
-            disabled={!name.trim() || (mode === 'custom' && !customDates.length)}
+            disabled={!name.trim() || (!oneDayOnly && mode === 'custom' && !customDates.length)}
             className="touch-44 flex-1 py-3 rounded-2xl bg-foreground text-background text-sm font-medium lowercase disabled:opacity-40"
           >
-            add to calendar
+            {editing ? 'save' : 'add to calendar'}
           </button>
         </div>
       </div>

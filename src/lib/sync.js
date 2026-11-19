@@ -40,7 +40,7 @@ function collectLocalRecords() {
       local_id: e.id,
       kind: 'event',
       payload: e,
-      local_updated_at: e.created_date || 0,
+      local_updated_at: e.updated_date || e.created_date || 0,
     })
   );
 

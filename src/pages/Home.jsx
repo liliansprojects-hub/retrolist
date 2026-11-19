@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import {
   getFolders, getRootFolders, addFolder, updateFolder, reorderFolders, deleteFolder, trashFolders, restoreFolderTrash, moveFolder, copyFolder,
-  addItem, updateItem, deleteItem, moveItem, copyItem,
+  addItem, updateItem, deleteItem, moveItem, copyItem, countItemsDeep, isLeafFolder,
   getProfile, addEvent, getSettings, saveSettings, LIST_TYPES,
 } from '@/lib/store';
 import FolderCard from '@/components/FolderCard';
@@ -434,7 +434,7 @@ export default function Home() {
                   </span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold lowercase truncate">{f.name}</p>
-                    <p className="text-xs text-muted-foreground lowercase">{f.items?.length || 0} items · {(LIST_TYPES[f.type]?.label) || f.type}</p>
+                    <p className="text-xs text-muted-foreground lowercase">{isLeafFolder(f) ? ((LIST_TYPES[f.type]?.label) || f.type) : `${countItemsDeep(f.id)} items · ${(LIST_TYPES[f.type]?.label) || f.type}`}</p>
                   </div>
                   <ChevronRight className="w-4 h-4 text-muted-foreground" />
                 </button>

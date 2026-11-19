@@ -100,6 +100,28 @@ export const deleteFolder = (id) => {
 };
 export const getFolder = (id) => getFolders().find((f) => f.id === id);
 
+// a note (or a loose item block) is itself ONE item, so it never reports a count of what's "inside"
+export const isLeafFolder = (f) => !!f && (f.isItemBlock || f.type === 'note');
+
+// every item in a folder, however deep: its own items, plus everything in the folders nested inside it
+// (any depth). a note nested inside counts as one item; a nested list/folder adds what it holds.
+export const countItemsDeep = (folderId, all = getFolders()) => {
+  const seen = new Set();
+  const walk = (id) => {
+    if (seen.has(id)) return 0; // safety: never loop on bad data
+    seen.add(id);
+    const f = all.find((x) => x.id === id);
+    if (!f) return 0;
+    let n = (f.items || []).length;
+    all.forEach((c) => {
+      if (c.parent_id !== id) return;
+      n += isLeafFolder(c) ? 1 : walk(c.id);
+    });
+    return n;
+  };
+  return walk(folderId);
+};
+
 // ── items within folders ──
 export const addItem = (folderId, item) => {
   const folders = getFolders();
@@ -277,6 +299,18 @@ export const addEvent = (event) => {
   const newEvent = { id: uid(), created_date: Date.now(), ...event };
   saveEvents([...e, newEvent]);
   return newEvent;
+};
+export const updateEvent = (id, updates) => {
+  saveEvents(getEvents().map((e) => (e.id === id ? { ...e, ...updates, updated_date: Date.now() } : e)));
+};
+// the other days of the same repeating series: same seriesId, or (older events made before series ids
+// existed) the same name + subheading + colour + times
+export const getEventSeries = (ev) => {
+  if (!ev) return [];
+  const all = getEvents();
+  if (ev.seriesId) return all.filter((e) => e.seriesId === ev.seriesId);
+  const key = (e) => [e.name, e.subheading || '', e.color || '', e.time || '', e.endTime || ''].join('|');
+  return all.filter((e) => !e.seriesId && key(e) === key(ev) && (!e.recurrence || e.recurrence === 'none'));
 };
 export const deleteEvent = (id) => {
   logDelete('event', id);

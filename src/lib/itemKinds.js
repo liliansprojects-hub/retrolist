@@ -2,7 +2,7 @@ import {
   CircleDot, CheckSquare, List, StickyNote, Film, Tv, Clapperboard, Book, Headphones, Newspaper, FileText,
   Star, Briefcase, GraduationCap, BookOpen, Repeat, Dumbbell, PiggyBank, CreditCard, Palette, Compass, Trophy,
   Languages, Wrench, MapPin, Landmark, ChefHat, UtensilsCrossed, FolderKanban, Flag, Sparkles, Shapes, Heart,
-  Music, Camera, Gamepad2, Bike, Coffee, Leaf, Smile, Zap, Lightbulb, Plus,
+  Music, Camera, Gamepad2, Bike, Coffee, Leaf, Smile, Zap, Lightbulb, Plus, HeartHandshake,
 } from 'lucide-react';
 
 // Every item type (a "kind") lives here: its icon, the placeholder wording in the
@@ -35,6 +35,7 @@ export const KINDS = {
   role:      { label: 'role', icon: Briefcase, parent: 'aspiration', name: 'role', sub: 'subheading', fields: [{ key: 'date', label: 'date / month (e.g. aug 2026)', type: 'text' }] },
   programme: { label: 'programme', icon: GraduationCap, parent: 'aspiration', name: 'programme', sub: 'subheading', fields: [{ key: 'date', label: 'date / month (e.g. aug 2026)', type: 'text' }] },
   course:    { label: 'course', icon: BookOpen, parent: 'aspiration', name: 'course', sub: 'subheading', fields: [{ key: 'date', label: 'date / month (e.g. aug 2026)', type: 'text' }] },
+  volunteering: { label: 'volunteering', icon: HeartHandshake, parent: 'aspiration', name: 'volunteering', sub: 'organisation', fields: [{ key: 'date', label: 'date / month (e.g. aug 2026)', type: 'text' }] },
 
   habit:        { label: 'habit', icon: Repeat, parent: 'habit', name: 'habit', sub: 'subheading', fields: [] },
   exercise:     { label: 'exercise', icon: Dumbbell, parent: 'habit', name: 'exercise', sub: 'target', fields: [{ key: 'times', key2: 'reps', label: 'times × reps', type: 'pair' }] },
@@ -80,7 +81,7 @@ export const PARENTS = {
   place:      { label: 'place', kind: 'place', icon: MapPin, subs: [] },
   movie:      { label: 'movies', kind: 'movie', icon: Film, subs: ['movie', 'series', 'drama'] },
   book:       { label: 'books', kind: 'book', icon: Book, subs: ['book', 'audiobook', 'magazine', 'article'] },
-  aspiration: { label: 'aspiration', kind: 'aspiration', icon: Star, subs: ['aspiration', 'role', 'programme', 'course'] },
+  aspiration: { label: 'aspiration', kind: 'aspiration', icon: Star, subs: ['aspiration', 'role', 'programme', 'course', 'volunteering'] },
   habit:      { label: 'habit', kind: 'habit', icon: Repeat, subs: ['habit', 'exercise', 'subscription'] },
   hobby:      { label: 'hobby', kind: 'hobby', icon: Palette, subs: ['hobby', 'interest', 'sport', 'arts', 'language', 'skills'] },
   education:  { label: 'education', kind: 'institute', icon: GraduationCap, subs: ['institute', 'edu_course'] },

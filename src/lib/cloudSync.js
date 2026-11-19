@@ -75,7 +75,7 @@ function collectLocalRecords() {
     records.push({ local_id: e.id, kind: 'journal', payload: e, local_updated_at: e.updated_date || e.created_date || 0 });
   });
   getEvents().forEach(function (e) {
-    records.push({ local_id: e.id, kind: 'event', payload: e, local_updated_at: e.created_date || 0 });
+    records.push({ local_id: e.id, kind: 'event', payload: e, local_updated_at: e.updated_date || e.created_date || 0 });
   });
   getMapFolders().forEach(function (f) {
     records.push({ local_id: f.id, kind: 'map_folder', payload: f, local_updated_at: f.updated_date || f.created_date || 0 });

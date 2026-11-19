@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { GripVertical, Folder, ChevronRight } from 'lucide-react';
+import { countItemsDeep, isLeafFolder } from '@/lib/store';
 
 // sorted, drag-to-reorder list of child folders (vertical rows). "custom"
 // sort enables dragging by a left grip handle.
@@ -35,7 +36,7 @@ export default function ChildFoldersList({ folders, sort, setSort, onDragEnd }) 
                         </span>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-semibold lowercase truncate">{c.name}</p>
-                          <p className="text-xs text-muted-foreground lowercase">{c.items?.length || 0} items</p>
+                          {!isLeafFolder(c) && <p className="text-xs text-muted-foreground lowercase">{countItemsDeep(c.id)} items</p>}
                         </div>
                         <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
                       </button>

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Trash2 } from 'lucide-react';
 import ColorPicker from './ColorPicker';
 import ImageUpload from './ImageUpload';
-import { LIST_TYPES, BLOCK_SIZES, getFolders } from '@/lib/store';
+import { LIST_TYPES, BLOCK_SIZES } from '@/lib/store';
 
 export default function FolderEditModal({ open, onClose, onSave, onDelete, folder, defaultType, defaultParentId }) {
   const [name, setName] = useState('');
@@ -12,7 +12,7 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
   const [emoji, setEmoji] = useState('');
   const [size, setSize] = useState('portrait');
   const [subtitle, setSubtitle] = useState('');
-  const [dupToast, setDupToast] = useState(false);
+  const [body, setBody] = useState('');
 
   useEffect(() => {
     if (open) {
@@ -24,15 +24,9 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
       setEmoji(folder?.emoji || '');
       setSize(folder?.size || 'portrait');
       setSubtitle(folder?.subtitle || '');
-      setDupToast(false);
+      setBody(folder?.body || '');
     }
   }, [open, folder, defaultType]);
-
-  useEffect(() => {
-    if (!dupToast) return;
-    const t = setTimeout(() => setDupToast(false), 2600);
-    return () => clearTimeout(t);
-  }, [dupToast]);
 
   if (!open) return null;
 
@@ -42,9 +36,7 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
 
   const handleSave = () => {
     if (!name.trim()) return;
-    const dup = getFolders().some((f) => f.id !== folder?.id && (f.name || '').trim().toLowerCase() === name.trim().toLowerCase());
-    if (dup) { setDupToast(true); return; }
-    onSave({ name: name.trim(), type, color, cover, emoji: emoji.trim(), size, subtitle: subtitle.trim(), ...(defaultParentId && !folder ? { parent_id: defaultParentId } : {}) });
+    onSave({ name: name.trim(), type, color, cover, emoji: emoji.trim(), size, subtitle: subtitle.trim(), ...(type === 'note' ? { body } : {}), ...(defaultParentId && !folder ? { parent_id: defaultParentId } : {}) });
     onClose();
   };
 
@@ -69,11 +61,6 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
           </div>
         </div>
 
-        {dupToast && (
-          <div className="mb-3 px-3 py-2 rounded-xl bg-destructive/10 text-destructive text-xs font-medium lowercase text-center animate-fade-in">
-            name is in use — rename to continue
-          </div>
-        )}
         <div className="space-y-4">
           <div>
             <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">name</label>
@@ -95,6 +82,19 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
               className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
             />
           </div>
+
+          {type === 'note' && (
+            <div>
+              <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">note</label>
+              <textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder="write your note…"
+                rows={6}
+                className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground resize-none selectable"
+              />
+            </div>
+          )}
 
           <div>
             <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">type</label>

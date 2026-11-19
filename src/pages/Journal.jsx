@@ -11,12 +11,33 @@ import {
   getJournal, addJournalEntry, updateJournalEntry, deleteJournalEntry,
   getEvents, addEvent, getPeriodData, addPeriodEntry, deletePeriodEntry, getMapFolders, getSettings,
   getJournalDraft, setJournalDraft, clearJournalDraft,
+  updateEvent, deleteEvent, getEventSeries, uid,
 } from '@/lib/store';
 import RecurringEventModal from '@/components/RecurringEventModal';
 import ColorPicker from '@/components/ColorPicker';
 import ImageUpload from '@/components/ImageUpload';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/lib/theme';
+
+// save an edit made in the event modal. 'one' changes just that day; 'all' rebuilds the whole series
+// (existing days that are still in the pattern are updated in place, removed days are deleted, new days added)
+function applyEventEdit(ev, data) {
+  const fields = { name: data.name, subheading: data.subheading, color: data.color, time: data.time || '', endTime: data.endTime || '' };
+  if (data.scope === 'one') { updateEvent(ev.id, fields); return; }
+  const series = getEventSeries(ev);
+  const seriesId = ev.seriesId || uid();
+  const want = new Set(data.dates);
+  const have = new Set();
+  series.forEach((e) => {
+    if (want.has(e.date) && !have.has(e.date)) { have.add(e.date); updateEvent(e.id, { ...fields, seriesId, recMode: data.mode, recWeekday: data.weekday }); }
+    else deleteEvent(e.id);
+  });
+  data.dates.forEach((ds) => {
+    if (!have.has(ds)) addEvent({ ...fields, date: ds, recurrence: 'none', seriesId, recMode: data.mode, recWeekday: data.weekday });
+  });
+}
+
+const timeRange = (e) => (e.time ? `${e.time}${e.endTime ? ' – ' + e.endTime : ''}` : '');
 
 const MOODS = ['✨', '🌱', '☀️', '🌧️', '🔥', '💫', '🌙', '🌊'];
 
@@ -114,14 +135,15 @@ export default function Journal() {
       <RecurringEventModal
         open={recurringOpen}
         onClose={() => setRecurringOpen(false)}
-        onSave={({ name, subheading, color, dates }) => {
+        onSave={({ name, subheading, color, dates, time, endTime, mode, weekday }) => {
           // materialized, not a computed rule — each matching day gets its
           // own real event entry sharing the same title/subheading/colour,
           // so it shows up on every one of those days past, present, and
           // future without depending on the existing single-event
           // recurrence engine (which only ever looks forward from its
           // start date, not backward).
-          dates.forEach((ds) => addEvent({ name, subheading, date: ds, recurrence: 'none', color }));
+          const seriesId = uid();
+          dates.forEach((ds) => addEvent({ name, subheading, date: ds, recurrence: 'none', color, time: time || '', endTime: endTime || '', seriesId, recMode: mode, recWeekday: weekday }));
           setRecurringOpen(false);
           refresh();
         }}
@@ -284,6 +306,7 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
   const [period, setPeriod] = useState([]);
   const [mapPlaces, setMapPlaces] = useState([]);
   const [editing, setEditing] = useState(null); // null | 'new' | entry object
+  const [editEvent, setEditEvent] = useState(null); // an event being edited
 
   const load = () => {
     setEntries(getJournal().filter((e) => e.date === dateStr));
@@ -372,22 +395,36 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
       {events.length > 0 && (
         <div className="space-y-1.5">
           {events.map((e) => (
-            <div
+            <button
               key={e.id}
-              className="flex items-center gap-2 p-3 rounded-2xl border border-border"
+              onClick={() => setEditEvent(e)}
+              className="w-full text-left flex items-center gap-2 p-3 rounded-2xl border border-border active:scale-[0.98] transition-transform"
               style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
             >
               <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold lowercase truncate">{e.name}</p>
                 {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
-                {e.time && <p className="text-xs text-muted-foreground">{e.time}{e.place ? ` · ${e.place}` : ''}</p>}
+                {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
                 {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
               </div>
-            </div>
+              <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+            </button>
           ))}
         </div>
       )}
+
+      <RecurringEventModal
+        open={!!editEvent}
+        event={editEvent}
+        onClose={() => setEditEvent(null)}
+        onSave={(data) => { applyEventEdit(editEvent, data); setEditEvent(null); onRefresh(); load(); }}
+        onDelete={(scope) => {
+          if (scope === 'all') getEventSeries(editEvent).forEach((x) => deleteEvent(x.id));
+          else deleteEvent(editEvent.id);
+          setEditEvent(null); onRefresh(); load();
+        }}
+      />
 
       {/* entries list */}
       {entries.length > 0 ? (

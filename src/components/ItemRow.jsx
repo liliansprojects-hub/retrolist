@@ -83,12 +83,11 @@ export default function ItemRow({ item, folderType, onUpdate, onOpen }) {
         <div className="flex-1 min-w-0 flex flex-col justify-center leading-tight">
           <input value={item.text || ''} onChange={(e) => onUpdate(item.id, { text: e.target.value })} placeholder="type something..." className={textClass} />
           {!short && (meta.length > 0 || mediaCount > 0) && (
-            <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0 text-[11px] lowercase', isFull ? '' : 'text-muted-foreground')}>
-              {meta.map((m, i) => (
-                <span key={i} className="whitespace-nowrap">{m}{i < meta.length - 1 ? ' ·' : ''}</span>
-              ))}
+            // one line: a long subheading is cut off with an ellipsis (never wrapped or pushed under the arrow)
+            <div className={cn('flex items-center gap-2 min-w-0 pr-3 text-[11px] lowercase', isFull ? '' : 'text-muted-foreground')}>
+              {meta.length > 0 && <span className="min-w-0 truncate">{meta.join(' · ')}</span>}
               {mediaCount > 0 && (
-                <span className="flex items-center gap-0.5"><Paperclip className="w-3 h-3" /> {mediaCount}</span>
+                <span className="flex items-center gap-0.5 shrink-0"><Paperclip className="w-3 h-3" /> {mediaCount}</span>
               )}
             </div>
           )}
@@ -104,7 +103,7 @@ export default function ItemRow({ item, folderType, onUpdate, onOpen }) {
             <Bell className={cn('w-4 h-4', item.remindAt && 'text-foreground fill-foreground')} />
           </button>
         )}
-        <button onClick={() => onOpen?.(item)} className="touch-44 p-1 rounded-full text-muted-foreground shrink-0">
+        <button onClick={() => onOpen?.(item)} className="touch-44 ml-1 p-1 rounded-full text-muted-foreground shrink-0">
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>

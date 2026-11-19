@@ -14,6 +14,7 @@ export default function EventModal({ open, onClose, onSave }) {
   const [name, setName] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const [endTime, setEndTime] = useState('');
   const [place, setPlace] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState('#3b82f6');
@@ -24,6 +25,7 @@ export default function EventModal({ open, onClose, onSave }) {
       setName('');
       setDate(new Date().toISOString().slice(0, 10));
       setTime('');
+      setEndTime('');
       setPlace('');
       setDescription('');
       setColor('#3b82f6');
@@ -35,7 +37,7 @@ export default function EventModal({ open, onClose, onSave }) {
 
   const handleSave = () => {
     if (!name.trim() || !date) return;
-    onSave({ name: name.trim(), date, time, place: place.trim(), description: description.trim(), color, recurrence });
+    onSave({ name: name.trim(), date, time, endTime, place: place.trim(), description: description.trim(), color, recurrence });
     onClose();
   };
 
@@ -61,19 +63,31 @@ export default function EventModal({ open, onClose, onSave }) {
             autoFocus
             className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
           />
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="flex-1 px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
+              className="col-span-2 w-full min-w-0 px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
             />
-            <input
-              type="time"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              className="flex-1 px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
-            />
+            <div>
+              <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">from</label>
+              <input
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className="w-full min-w-0 px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">to</label>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="w-full min-w-0 px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
+              />
+            </div>
           </div>
           <input
             value={place}
