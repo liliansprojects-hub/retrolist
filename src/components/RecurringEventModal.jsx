@@ -49,9 +49,11 @@ export default function RecurringEventModal({ open, onClose, onSave, onDelete, e
   const [calMonth, setCalMonth] = useState(new Date());
   const [scope, setScope] = useState('all'); // editing a series: 'all' days | 'one' day
   const [seriesSize, setSeriesSize] = useState(1);
+  const [confirmAll, setConfirmAll] = useState(false); // second tap needed to delete a whole series
 
   // load the event being edited (or blank values for a new one)
   useEffect(() => {
+    setConfirmAll(false);
     if (!open) return;
     if (!event) {
       setName(''); setSubheading(''); setColor('#3b82f6'); setTime(''); setEndTime('');
@@ -253,7 +255,7 @@ export default function RecurringEventModal({ open, onClose, onSave, onDelete, e
 
         <div className="flex gap-2 mt-5">
           {editing && onDelete && (
-            <button onClick={() => onDelete(oneDayOnly ? 'one' : 'all')} className="touch-44 w-12 shrink-0 rounded-2xl bg-muted text-destructive flex items-center justify-center" aria-label={oneDayOnly ? 'delete this day' : 'delete all days'}>
+            <button onClick={() => onDelete('one')} className="touch-44 w-12 shrink-0 rounded-2xl bg-muted text-destructive flex items-center justify-center" aria-label="delete this day only">
               <Trash2 className="w-4 h-4" />
             </button>
           )}
@@ -268,6 +270,17 @@ export default function RecurringEventModal({ open, onClose, onSave, onDelete, e
             {editing ? 'save' : 'add to calendar'}
           </button>
         </div>
+
+        {editing && onDelete && seriesSize > 1 && (
+          <button
+            onClick={() => { if (confirmAll) onDelete('all'); else setConfirmAll(true); }}
+            className={confirmAll
+              ? 'touch-44 w-full mt-3 py-3 rounded-2xl bg-destructive text-destructive-foreground text-sm font-medium lowercase'
+              : 'touch-44 w-full mt-3 py-3 rounded-2xl border border-destructive/40 text-destructive text-sm font-medium lowercase'}
+          >
+            {confirmAll ? `tap again to delete all ${seriesSize} days` : `delete all ${seriesSize} days of this event`}
+          </button>
+        )}
       </div>
     </div>
   );
