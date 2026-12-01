@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  ChevronLeft, ChevronRight, ChevronDown, Plus, X, Droplet, MapPin, Trash2, Pencil,
+  ChevronLeft, ChevronRight, ChevronDown, Plus, X, Droplet, MapPin, Trash2, Pencil, Cake, Search,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval,
   format, isSameDay, isSameMonth, isToday, addMonths, subMonths, addDays, subDays,
@@ -14,6 +15,8 @@ import {
   updateEvent, deleteEvent, getEventSeries, uid,
 } from '@/lib/store';
 import RecurringEventModal from '@/components/RecurringEventModal';
+import BirthdayModal from '@/components/BirthdayModal';
+import { isBirthday, birthdaysOnDate, addBirthday, updateBirthday, skipBirthdayYear } from '@/lib/birthdays';
 import ColorPicker from '@/components/ColorPicker';
 import ImageUpload from '@/components/ImageUpload';
 import { cn } from '@/lib/utils';
@@ -60,6 +63,9 @@ export default function Journal() {
   const [period, setPeriod] = useState([]);
   const [settings, setSettings] = useState(getSettings());
   const [recurringOpen, setRecurringOpen] = useState(false);
+  const [birthdayMenu, setBirthdayMenu] = useState(false);
+  const [birthdayNew, setBirthdayNew] = useState(false);
+  const navigate = useNavigate();
   const { accent } = useTheme();
   const periodColor = settings.periodColor || accent;
 
@@ -99,7 +105,8 @@ export default function Journal() {
 
   const eventsForDate = (d) => {
     const ds = dateStr(d);
-    return events.filter((e) => {
+    return [...events.filter((e) => {
+      if (isBirthday(e)) return false; // birthdays have their own yearly rule below
       if (e.date === ds) return true;
       if (!e.recurrence || e.recurrence === 'none') return false;
       const start = new Date(e.date + 'T00:00:00');
@@ -109,7 +116,7 @@ export default function Journal() {
       if (e.recurrence === 'monthly') return start.getDate() === d.getDate();
       if (e.recurrence === 'yearly') return start.getMonth() === d.getMonth() && start.getDate() === d.getDate();
       return false;
-    });
+    }), ...birthdaysOnDate(events, ds)];
   };
 
   const currentYear = new Date().getFullYear();
@@ -123,14 +130,51 @@ export default function Journal() {
           <h1 className="text-3xl font-extrabold lowercase tracking-tight">journal</h1>
           <p className="text-sm text-muted-foreground lowercase mt-0.5">your days, documented</p>
         </div>
-        <button
-          onClick={() => setRecurringOpen(true)}
-          className="touch-44 w-10 h-10 rounded-full bg-foreground text-background flex items-center justify-center shadow-sm"
-          aria-label="add recurring event"
-        >
-          <Plus className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2 relative">
+          <button
+            onClick={() => setBirthdayMenu((v) => !v)}
+            className="touch-44 w-10 h-10 rounded-full bg-foreground text-background flex items-center justify-center shadow-sm"
+            aria-label="birthdays"
+            aria-expanded={birthdayMenu}
+          >
+            <Cake className="w-5 h-5" />
+          </button>
+          <button
+            onClick={() => setRecurringOpen(true)}
+            className="touch-44 w-10 h-10 rounded-full bg-foreground text-background flex items-center justify-center shadow-sm"
+            aria-label="add recurring event"
+          >
+            <Plus className="w-5 h-5" />
+          </button>
+          {birthdayMenu && (
+            <>
+              <button className="fixed inset-0 z-30 cursor-default" aria-label="close menu" onClick={() => setBirthdayMenu(false)} />
+              <div className="absolute right-0 top-12 z-40 w-56 rounded-2xl bg-card border border-border shadow-lg p-1.5 animate-fade-in">
+                <button
+                  onClick={() => { setBirthdayMenu(false); navigate('/journal/birthdays'); }}
+                  className="touch-44 w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium lowercase active:bg-muted"
+                >
+                  <Search className="w-4 h-4 text-muted-foreground" /> search birthdays
+                </button>
+                <button
+                  onClick={() => { setBirthdayMenu(false); setBirthdayNew(true); }}
+                  className="touch-44 w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium lowercase active:bg-muted"
+                >
+                  <Plus className="w-4 h-4 text-muted-foreground" /> new birthday
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </header>
+
+      <BirthdayModal
+        open={birthdayNew}
+        presetMonth={selectedDate.getMonth() + 1}
+        presetDay={selectedDate.getDate()}
+        onClose={() => setBirthdayNew(false)}
+        onSave={(data) => { addBirthday(data); setBirthdayNew(false); refresh(); }}
+      />
 
       <RecurringEventModal
         open={recurringOpen}
@@ -307,12 +351,12 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
   const [mapPlaces, setMapPlaces] = useState([]);
   const [editing, setEditing] = useState(null); // null | 'new' | entry object
   const [editEvent, setEditEvent] = useState(null); // an event being edited
+  const [editBirthday, setEditBirthday] = useState(null); // a birthday being edited (this day's showing of it)
 
   const load = () => {
     setEntries(getJournal().filter((e) => e.date === dateStr));
     setEvents(
-      getEvents()
-        .filter((ev) => ev.date === dateStr)
+      [...getEvents().filter((ev) => !isBirthday(ev) && ev.date === dateStr), ...birthdaysOnDate(getEvents(), dateStr)]
         .sort((a, b) => {
           if (!a.time && !b.time) return 0;
           if (!a.time) return -1; // no-time entries first
@@ -397,13 +441,13 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
           {events.map((e) => (
             <button
               key={e.id}
-              onClick={() => setEditEvent(e)}
+              onClick={() => (isBirthday(e) ? setEditBirthday(e) : setEditEvent(e))}
               className="w-full text-left flex items-center gap-2 p-3 rounded-2xl border border-border active:scale-[0.98] transition-transform"
               style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
             >
-              <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+              {isBirthday(e) ? <Cake className="w-4 h-4 text-muted-foreground shrink-0" /> : <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />}
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold lowercase truncate">{e.name}</p>
+                <p className="text-sm font-semibold lowercase truncate">{isBirthday(e) ? e.displayName : e.name}</p>
                 {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
                 {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
                 {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
@@ -423,6 +467,18 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
           if (scope === 'all') getEventSeries(editEvent).forEach((x) => deleteEvent(x.id));
           else deleteEvent(editEvent.id);
           setEditEvent(null); onRefresh(); load();
+        }}
+      />
+
+      <BirthdayModal
+        open={!!editBirthday}
+        birthday={editBirthday}
+        occurrenceYear={editBirthday?.occurrenceYear}
+        onClose={() => setEditBirthday(null)}
+        onSave={(data) => { updateBirthday(editBirthday.id, data); setEditBirthday(null); onRefresh(); load(); }}
+        onDelete={(scope) => {
+          if (scope === 'all') deleteEvent(editBirthday.id); else skipBirthdayYear(editBirthday.id, editBirthday.occurrenceYear);
+          setEditBirthday(null); onRefresh(); load();
         }}
       />
 
