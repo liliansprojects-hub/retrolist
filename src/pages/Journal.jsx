@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  ChevronLeft, ChevronRight, ChevronDown, Plus, X, Droplet, MapPin, Trash2, Pencil, Cake, Search, GripVertical, ChevronUp,
+  ChevronLeft, ChevronRight, ChevronDown, Plus, X, Droplet, MapPin, Trash2, Pencil, Cake, Search, Menu,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
@@ -13,11 +13,12 @@ import {
   getJournal, addJournalEntry, updateJournalEntry, deleteJournalEntry,
   getEvents, addEvent, getPeriodData, addPeriodEntry, deletePeriodEntry, getMapFolders, getSettings,
   getJournalDraft, setJournalDraft, clearJournalDraft,
-  updateEvent, deleteEvent, getEventSeries, uid, setEventOrder,
+  updateEvent, deleteEvent, getEventSeries, uid, setDayOrder,
 } from '@/lib/store';
 import RecurringEventModal from '@/components/RecurringEventModal';
 import BirthdayModal from '@/components/BirthdayModal';
 import { isBirthday, birthdaysOnDate, addBirthday, updateBirthday, skipBirthdayYear } from '@/lib/birthdays';
+import { orderDayItems } from '@/lib/dayOrder';
 import ColorPicker from '@/components/ColorPicker';
 import ImageUpload from '@/components/ImageUpload';
 import { cn } from '@/lib/utils';
@@ -43,26 +44,8 @@ function applyEventEdit(ev, data) {
 
 const timeRange = (e) => (e.time ? `${e.time}${e.endTime ? ' – ' + e.endTime : ''}` : '');
 
-// order of a day's events: birthdays pinned on top (a–z when there are several), then the events in the
-// order the user dragged them into (`dayOrder`). events never dragged yet keep the old behaviour — no-time
-// first, then by time — and sit below any hand-ordered ones.
-function orderDayEvents(list) {
-  const birthdays = list.filter(isBirthday).sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
-  const byTime = (a, b) => {
-    if (!a.time && !b.time) return 0;
-    if (!a.time) return -1;
-    if (!b.time) return 1;
-    return a.time.localeCompare(b.time); // 'HH:mm' sorts correctly as a string
-  };
-  const regular = list.filter((e) => !isBirthday(e)).sort((a, b) => {
-    const ao = typeof a.dayOrder === 'number', bo = typeof b.dayOrder === 'number';
-    if (ao && bo) return a.dayOrder - b.dayOrder;
-    if (ao) return -1;
-    if (bo) return 1;
-    return byTime(a, b);
-  });
-  return [...birthdays, ...regular];
-}
+// birthdays on a day always sit on top, a–z when there are several
+const sortBirthdays = (list) => list.filter(isBirthday).sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
 
 const MOODS = ['✨', '🌱', '☀️', '🌧️', '🔥', '💫', '🌙', '🌊'];
 
@@ -374,11 +357,10 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
   const [editing, setEditing] = useState(null); // null | 'new' | entry object
   const [editEvent, setEditEvent] = useState(null); // an event being edited
   const [editBirthday, setEditBirthday] = useState(null); // a birthday being edited (this day's showing of it)
-  const [selecting, setSelecting] = useState(false); // 'select' mode: events can be reordered (drag the grip or use the arrows)
 
   const load = () => {
     setEntries(getJournal().filter((e) => e.date === dateStr));
-    setEvents(orderDayEvents([...getEvents().filter((ev) => !isBirthday(ev) && ev.date === dateStr), ...birthdaysOnDate(getEvents(), dateStr)]));
+    setEvents([...getEvents().filter((ev) => !isBirthday(ev) && ev.date === dateStr), ...birthdaysOnDate(getEvents(), dateStr)]);
     setPeriod(getPeriodData().filter((p) => p.date === dateStr));
     setMapPlaces(getMapFolders().flatMap((f) => f.places || []));
   };
@@ -387,7 +369,6 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
 
   useEffect(() => {
     load();
-    setSelecting(false);
     // a draft left unsaved (on this exact day) survives navigation and app
     // close — reopen the editor with it instead of discarding, so nothing
     // typed is ever lost until the user explicitly saves or deletes it.
@@ -402,20 +383,20 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateStr]);
 
-  // tap 'select', then drag an event by its grip (or use its arrows) to reorder. birthdays sit outside the droppable, so they stay put on top and
-  // nothing can be dropped above them. the new order is shown straight away and saved in one write.
-  const moveEvent = (from, to) => {
-    const birthdays = events.filter(isBirthday);
-    const regular = events.filter((e) => !isBirthday(e));
-    if (from === to || to < 0 || to >= regular.length) return;
-    const [moved] = regular.splice(from, 1);
-    regular.splice(to, 0, moved);
-    setEvents([...birthdays, ...regular]);
-    setEventOrder(regular.map((e) => e.id));
-  };
-  const onEventDragEnd = (result) => {
+  // birthdays are pinned on top and sit outside the droppable, so nothing can be dropped above them. everything
+  // else (entries + events) is one list: drag the = handle on a card to move it up, down, or past the other kind.
+  // the whole day's order is saved in one go and re-read, so what you see is what's stored.
+  const birthdays = sortBirthdays(events);
+  const items = orderDayItems(entries, events.filter((e) => !isBirthday(e)));
+  const onDragEnd = (result) => {
     if (!result.destination) return;
-    moveEvent(result.source.index, result.destination.index);
+    const from = result.source.index, to = result.destination.index;
+    if (from === to) return;
+    const next = items.slice();
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setDayOrder(next);
+    load();
   };
 
   const togglePeriod = () => {
@@ -454,14 +435,6 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-base font-bold lowercase">{format(date, 'EEEE, MMM d')}</h3>
-        {events.some((e) => !isBirthday(e)) && (
-          <button
-            onClick={() => setSelecting((v) => !v)}
-            className={cn('touch-44 ml-auto mr-2 px-3 h-8 rounded-full text-[11px] font-medium lowercase transition-colors', selecting ? 'bg-foreground text-background' : 'bg-muted')}
-          >
-            {selecting ? 'done' : 'select'}
-          </button>
-        )}
         {periodEnabled && (
           <div className="flex items-center gap-2">
             <Droplet className="w-3.5 h-3.5 text-muted-foreground" />
@@ -475,84 +448,102 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
         )}
       </div>
 
-      {/* events on this day: birthdays first (fixed, a–z), then the events — hold one to lift it, drag it
-          up/down and the others slide out of the way; the order is remembered for that day */}
-      {events.length > 0 && (
-        <div className="space-y-1.5">
-          {events.filter(isBirthday).map((e) => (
-            <button
-              key={e.id}
-              onClick={() => setEditBirthday(e)}
-              className="w-full text-left flex items-center gap-2 p-3 rounded-2xl border border-border active:scale-[0.98] transition-transform"
-              style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
-            >
-              <Cake className="w-4 h-4 text-muted-foreground shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold lowercase truncate">{e.displayName}</p>
-                {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
-                {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
-                {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
-              </div>
-              <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-            </button>
-          ))}
+      {/* this day: birthdays first (fixed, a–z), then entries + events in one list. drag the = handle on any
+          card to reorder it (the others slide out of the way); the order is remembered for that day. events
+          start out in chronological order. */}
+      <div className="space-y-2">
+        {birthdays.map((e) => (
+          <button
+            key={e.id}
+            onClick={() => setEditBirthday(e)}
+            className="w-full text-left flex items-center gap-2 p-3 rounded-2xl border border-border active:scale-[0.98] transition-transform"
+            style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
+          >
+            <Cake className="w-4 h-4 text-muted-foreground shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold lowercase truncate">{e.displayName}</p>
+              {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
+              {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
+              {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
+            </div>
+            <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          </button>
+        ))}
 
-          <DragDropContext onDragEnd={onEventDragEnd}>
-            <Droppable droppableId="day-events">
-              {(provided) => (
-                <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-1.5">
-                  {events.filter((e) => !isBirthday(e)).map((e, index, regular) => (
-                    <Draggable key={e.id} draggableId={String(e.id)} index={index} isDragDisabled={!selecting}>
+        <DragDropContext onDragEnd={onDragEnd}>
+          <Droppable droppableId="day-items">
+            {(provided) => (
+              <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-2">
+                {items.map((it, index) => {
+                  const e = it.data;
+                  const isEvent = it.kind === 'event';
+                  const key = `${it.kind}:${it.id}`;
+                  return (
+                    <Draggable key={key} draggableId={key} index={index}>
                       {(prov, snap) => (
                         // dnd owns this wrapper's transform/transition (that's what makes the slide smooth)
-                        <div ref={prov.innerRef} {...prov.draggableProps} style={prov.draggableProps.style}>
+                        <div ref={prov.innerRef} {...prov.draggableProps}>
                           <div
                             className={cn(
-                              'w-full flex items-center gap-2 p-3 rounded-2xl border border-border bg-background transition-shadow',
+                              'w-full flex items-center gap-1 pl-1 pr-3 py-3 rounded-2xl border border-border bg-background transition-shadow',
                               snap.isDragging && 'shadow-xl ring-1 ring-foreground/20'
                             )}
-                            style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
+                            style={{ borderLeftWidth: '3px', borderLeftColor: e.color || (isEvent ? '#3b82f6' : '#f59e0b') }}
                           >
-                            {selecting && (
-                              <div {...prov.dragHandleProps} className="touch-44 -ml-1 px-1 py-2 text-muted-foreground cursor-grab" aria-label="drag to reorder">
-                                <GripVertical className="w-4 h-4" />
-                              </div>
-                            )}
-                            <button
-                              onClick={() => { if (!selecting) setEditEvent(e); }}
-                              className={cn('flex-1 min-w-0 text-left flex items-center gap-2', !selecting && 'active:scale-[0.98] transition-transform')}
+                            {/* touch-action: none is what lets a finger drag this instead of scrolling the page
+                                (the app sets touch-action: pan-x pan-y on html/body, which otherwise wins) */}
+                            <div
+                              {...prov.dragHandleProps}
+                              style={{ touchAction: 'none' }}
+                              className="-my-3 self-stretch w-9 shrink-0 flex items-center justify-center text-muted-foreground cursor-grab active:cursor-grabbing select-none"
+                              aria-label="drag to reorder"
                             >
-                              <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-semibold lowercase truncate">{e.name}</p>
-                                {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
-                                {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
-                                {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
-                              </div>
-                              {!selecting && <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />}
-                            </button>
-                            {selecting && (
-                              <div className="flex flex-col shrink-0">
-                                <button onClick={() => moveEvent(index, index - 1)} disabled={index === 0} className="touch-44 p-0.5 text-muted-foreground disabled:opacity-25" aria-label="move up">
-                                  <ChevronUp className="w-4 h-4" />
-                                </button>
-                                <button onClick={() => moveEvent(index, index + 1)} disabled={index === regular.length - 1} className="touch-44 p-0.5 text-muted-foreground disabled:opacity-25" aria-label="move down">
-                                  <ChevronDown className="w-4 h-4" />
-                                </button>
-                              </div>
+                              <Menu className="w-4 h-4" />
+                            </div>
+                            {isEvent ? (
+                              <button
+                                onClick={() => setEditEvent(e)}
+                                className="flex-1 min-w-0 text-left flex items-center gap-2 active:scale-[0.98] transition-transform"
+                              >
+                                <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-semibold lowercase truncate">{e.name}</p>
+                                  {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
+                                  {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
+                                  {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
+                                </div>
+                                <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => { setRestoredDraft(null); setEditing(e); }}
+                                className="flex-1 min-w-0 text-left flex items-start gap-2 active:scale-[0.98] transition-transform"
+                              >
+                                {e.photo && <img src={e.photo} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" />}
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    {e.mood && <span className="text-sm">{e.mood}</span>}
+                                    <p className="text-sm font-semibold lowercase truncate">{e.title || 'untitled'}</p>
+                                  </div>
+                                  {e.content && (
+                                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 whitespace-pre-wrap">{e.content}</p>
+                                  )}
+                                </div>
+                                <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-1" />
+                              </button>
                             )}
                           </div>
                         </div>
                       )}
                     </Draggable>
-                  ))}
-                  {provided.placeholder}
-                </div>
-              )}
-            </Droppable>
-          </DragDropContext>
-        </div>
-      )}
+                  );
+                })}
+                {provided.placeholder}
+              </div>
+            )}
+          </Droppable>
+        </DragDropContext>
+      </div>
 
       <RecurringEventModal
         open={!!editEvent}
@@ -578,33 +569,7 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
         }}
       />
 
-      {/* entries list */}
-      {entries.length > 0 ? (
-        <div className="space-y-2">
-          {entries.map((e) => (
-            <button
-              key={e.id}
-              onClick={() => { setRestoredDraft(null); setEditing(e); }}
-              className="w-full text-left rounded-2xl border border-border p-3 active:scale-[0.98] transition-transform"
-              style={{ borderLeftWidth: '3px', borderLeftColor: e.color || '#f59e0b' }}
-            >
-              <div className="flex items-start gap-2">
-                {e.photo && <img src={e.photo} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" />}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    {e.mood && <span className="text-sm">{e.mood}</span>}
-                    <p className="text-sm font-semibold lowercase truncate">{e.title || 'untitled'}</p>
-                  </div>
-                  {e.content && (
-                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 whitespace-pre-wrap">{e.content}</p>
-                  )}
-                </div>
-                <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-1" />
-              </div>
-            </button>
-          ))}
-        </div>
-      ) : (
+      {entries.length === 0 && (
         <p className="text-center text-xs text-muted-foreground/50 lowercase py-4">no entries for this day</p>
       )}
 

@@ -319,6 +319,16 @@ export const setEventOrder = (ids) => {
   const pos = new Map(ids.map((id, i) => [id, i]));
   saveEvents(getEvents().map((e) => (pos.has(e.id) ? { ...e, dayOrder: pos.get(e.id), updated_date: Date.now() } : e)));
 };
+// save a hand-picked order for one day's entries AND events together (they share one list on the journal page).
+// `items` is the day's list top to bottom as [{ kind: 'entry' | 'event', id }]; each gets a `dayOrder` index.
+// (entries and non-birthday events each belong to exactly one date, so a plain per-item index is a per-day order.)
+export const setDayOrder = (items) => {
+  const entryPos = new Map(), eventPos = new Map();
+  items.forEach((it, i) => (it.kind === 'entry' ? entryPos : eventPos).set(it.id, i));
+  const now = Date.now();
+  if (entryPos.size) saveJournal(getJournal().map((e) => (entryPos.has(e.id) ? { ...e, dayOrder: entryPos.get(e.id), updated_date: now } : e)));
+  if (eventPos.size) saveEvents(getEvents().map((e) => (eventPos.has(e.id) ? { ...e, dayOrder: eventPos.get(e.id), updated_date: now } : e)));
+};
 export const deleteEvent = (id) => {
   logDelete('event', id);
   saveEvents(getEvents().filter((e) => e.id !== id));
