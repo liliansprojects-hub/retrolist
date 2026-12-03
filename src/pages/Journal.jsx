@@ -454,7 +454,7 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-base font-bold lowercase">{format(date, 'EEEE, MMM d')}</h3>
-        {events.filter((e) => !isBirthday(e)).length > 1 && (
+        {events.some((e) => !isBirthday(e)) && (
           <button
             onClick={() => setSelecting((v) => !v)}
             className={cn('touch-44 ml-auto mr-2 px-3 h-8 rounded-full text-[11px] font-medium lowercase transition-colors', selecting ? 'bg-foreground text-background' : 'bg-muted')}
