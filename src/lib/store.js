@@ -312,6 +312,13 @@ export const getEventSeries = (ev) => {
   const key = (e) => [e.name, e.subheading || '', e.color || '', e.time || '', e.endTime || ''].join('|');
   return all.filter((e) => !e.seriesId && key(e) === key(ev) && (!e.recurrence || e.recurrence === 'none'));
 };
+// save a hand-picked order for one day's events in a single read+write. `ids` is the day's events top to
+// bottom; each gets a `dayOrder` index. (a non-birthday event belongs to exactly one date, so a plain
+// per-event index is a per-day order.)
+export const setEventOrder = (ids) => {
+  const pos = new Map(ids.map((id, i) => [id, i]));
+  saveEvents(getEvents().map((e) => (pos.has(e.id) ? { ...e, dayOrder: pos.get(e.id), updated_date: Date.now() } : e)));
+};
 export const deleteEvent = (id) => {
   logDelete('event', id);
   saveEvents(getEvents().filter((e) => e.id !== id));

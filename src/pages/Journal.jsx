@@ -3,6 +3,7 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Plus, X, Droplet, MapPin, Trash2, Pencil, Cake, Search,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval,
   format, isSameDay, isSameMonth, isToday, addMonths, subMonths, addDays, subDays,
@@ -12,7 +13,7 @@ import {
   getJournal, addJournalEntry, updateJournalEntry, deleteJournalEntry,
   getEvents, addEvent, getPeriodData, addPeriodEntry, deletePeriodEntry, getMapFolders, getSettings,
   getJournalDraft, setJournalDraft, clearJournalDraft,
-  updateEvent, deleteEvent, getEventSeries, uid,
+  updateEvent, deleteEvent, getEventSeries, uid, setEventOrder,
 } from '@/lib/store';
 import RecurringEventModal from '@/components/RecurringEventModal';
 import BirthdayModal from '@/components/BirthdayModal';
@@ -41,6 +42,27 @@ function applyEventEdit(ev, data) {
 }
 
 const timeRange = (e) => (e.time ? `${e.time}${e.endTime ? ' – ' + e.endTime : ''}` : '');
+
+// order of a day's events: birthdays pinned on top (a–z when there are several), then the events in the
+// order the user dragged them into (`dayOrder`). events never dragged yet keep the old behaviour — no-time
+// first, then by time — and sit below any hand-ordered ones.
+function orderDayEvents(list) {
+  const birthdays = list.filter(isBirthday).sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  const byTime = (a, b) => {
+    if (!a.time && !b.time) return 0;
+    if (!a.time) return -1;
+    if (!b.time) return 1;
+    return a.time.localeCompare(b.time); // 'HH:mm' sorts correctly as a string
+  };
+  const regular = list.filter((e) => !isBirthday(e)).sort((a, b) => {
+    const ao = typeof a.dayOrder === 'number', bo = typeof b.dayOrder === 'number';
+    if (ao && bo) return a.dayOrder - b.dayOrder;
+    if (ao) return -1;
+    if (bo) return 1;
+    return byTime(a, b);
+  });
+  return [...birthdays, ...regular];
+}
 
 const MOODS = ['✨', '🌱', '☀️', '🌧️', '🔥', '💫', '🌙', '🌊'];
 
@@ -355,15 +377,7 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
 
   const load = () => {
     setEntries(getJournal().filter((e) => e.date === dateStr));
-    setEvents(
-      [...getEvents().filter((ev) => !isBirthday(ev) && ev.date === dateStr), ...birthdaysOnDate(getEvents(), dateStr)]
-        .sort((a, b) => {
-          if (!a.time && !b.time) return 0;
-          if (!a.time) return -1; // no-time entries first
-          if (!b.time) return 1;
-          return a.time.localeCompare(b.time); // 'HH:mm' sorts correctly as a string
-        })
-    );
+    setEvents(orderDayEvents([...getEvents().filter((ev) => !isBirthday(ev) && ev.date === dateStr), ...birthdaysOnDate(getEvents(), dateStr)]));
     setPeriod(getPeriodData().filter((p) => p.date === dateStr));
     setMapPlaces(getMapFolders().flatMap((f) => f.places || []));
   };
@@ -385,6 +399,19 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateStr]);
+
+  // hold an event and drag it up/down. birthdays sit outside the droppable, so they stay put on top and
+  // nothing can be dropped above them. the new order is shown straight away and saved in one write.
+  const onEventDragEnd = (result) => {
+    const { source, destination } = result;
+    if (!destination || destination.index === source.index) return;
+    const birthdays = events.filter(isBirthday);
+    const regular = events.filter((e) => !isBirthday(e));
+    const [moved] = regular.splice(source.index, 1);
+    regular.splice(destination.index, 0, moved);
+    setEvents([...birthdays, ...regular]);
+    setEventOrder(regular.map((e) => e.id));
+  };
 
   const togglePeriod = () => {
     if (period.length > 0) {
@@ -435,19 +462,20 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
         )}
       </div>
 
-      {/* events on this day */}
+      {/* events on this day: birthdays first (fixed, a–z), then the events — hold one to lift it, drag it
+          up/down and the others slide out of the way; the order is remembered for that day */}
       {events.length > 0 && (
         <div className="space-y-1.5">
-          {events.map((e) => (
+          {events.filter(isBirthday).map((e) => (
             <button
               key={e.id}
-              onClick={() => (isBirthday(e) ? setEditBirthday(e) : setEditEvent(e))}
+              onClick={() => setEditBirthday(e)}
               className="w-full text-left flex items-center gap-2 p-3 rounded-2xl border border-border active:scale-[0.98] transition-transform"
               style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
             >
-              {isBirthday(e) ? <Cake className="w-4 h-4 text-muted-foreground shrink-0" /> : <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />}
+              <Cake className="w-4 h-4 text-muted-foreground shrink-0" />
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold lowercase truncate">{isBirthday(e) ? e.displayName : e.name}</p>
+                <p className="text-sm font-semibold lowercase truncate">{e.displayName}</p>
                 {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
                 {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
                 {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
@@ -455,6 +483,49 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
               <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             </button>
           ))}
+
+          <DragDropContext onDragEnd={onEventDragEnd}>
+            <Droppable droppableId="day-events">
+              {(provided) => (
+                <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-1.5">
+                  {events.filter((e) => !isBirthday(e)).map((e, index, regular) => (
+                    <Draggable key={e.id} draggableId={String(e.id)} index={index} isDragDisabled={regular.length < 2}>
+                      {(prov, snap) => (
+                        // dnd owns this wrapper's transform/transition (that's what makes the slide smooth),
+                        // so the tap-scale animation stays on the button inside it
+                        <div
+                          ref={prov.innerRef}
+                          {...prov.draggableProps}
+                          {...prov.dragHandleProps}
+                          className="select-none"
+                          style={prov.draggableProps.style}
+                        >
+                          <button
+                            onClick={() => setEditEvent(e)}
+                            className={cn(
+                              'w-full text-left flex items-center gap-2 p-3 rounded-2xl border border-border bg-background transition-[transform,box-shadow]',
+                              snap.isDragging ? 'shadow-xl scale-[1.02] ring-1 ring-foreground/20' : 'active:scale-[0.98]'
+                            )}
+                            style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
+                          >
+                            <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-semibold lowercase truncate">{e.name}</p>
+                              {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
+                              {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
+                              {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
+                            </div>
+                            <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          </button>
+                        </div>
+                      )}
+                    </Draggable>
+                  ))}
+                  {provided.placeholder}
+                </div>
+              )}
+            </Droppable>
+          </DragDropContext>
         </div>
       )}
 
