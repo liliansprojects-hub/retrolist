@@ -525,8 +525,8 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
                                     {e.mood && <span className="text-sm">{e.mood}</span>}
                                     <p className="text-sm font-semibold lowercase truncate">{e.title || 'untitled'}</p>
                                   </div>
-                                  {e.content && (
-                                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 whitespace-pre-wrap">{e.content}</p>
+                                  {e.subheading && (
+                                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.subheading}</p>
                                   )}
                                 </div>
                                 <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-1" />
@@ -585,13 +585,14 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
 
 function EntryEditor({ dateStr, entry, initialDraft, mapPlaces, onSave, onDelete, onCancel }) {
   const [title, setTitle] = useState(initialDraft?.title ?? entry?.title ?? '');
+  const [subheading, setSubheading] = useState(initialDraft?.subheading ?? entry?.subheading ?? '');
   const [content, setContent] = useState(initialDraft?.content ?? entry?.content ?? '');
   const [color, setColor] = useState(initialDraft?.color ?? entry?.color ?? '#f59e0b');
   const [mood, setMood] = useState(initialDraft?.mood ?? entry?.mood ?? '');
   const [photo, setPhoto] = useState(initialDraft?.photo ?? entry?.photo ?? null);
   const [showPlaces, setShowPlaces] = useState(false);
 
-  const handleSave = () => onSave({ title, content, color, mood, photo });
+  const handleSave = () => onSave({ title, subheading, content, color, mood, photo });
 
   // autosave every change (debounced) into a standalone draft, independent
   // of the real journal entry — this is what lets an unsaved entry survive
@@ -603,11 +604,11 @@ function EntryEditor({ dateStr, entry, initialDraft, mapPlaces, onSave, onDelete
     if (skipFirst.current) { skipFirst.current = false; return; }
     clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => {
-      setJournalDraft({ dateStr, entryId: entry?.id || null, title, content, color, mood, photo });
+      setJournalDraft({ dateStr, entryId: entry?.id || null, title, subheading, content, color, mood, photo });
     }, 400);
     return () => clearTimeout(draftTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, content, color, mood, photo]);
+  }, [title, subheading, content, color, mood, photo]);
   useEffect(() => () => clearTimeout(draftTimer.current), []);
 
   const addPlaceToJournal = (place) => {
@@ -636,11 +637,17 @@ function EntryEditor({ dateStr, entry, initialDraft, mapPlaces, onSave, onDelete
         placeholder="title..."
         className="w-full px-4 py-2.5 rounded-xl bg-muted text-sm font-semibold outline-none focus:bg-background focus:ring-1 focus:ring-foreground"
       />
+      <input
+        value={subheading}
+        onChange={(e) => setSubheading(e.target.value)}
+        placeholder="subheading... (shows in the preview)"
+        className="w-full px-4 py-2.5 rounded-xl bg-muted text-sm outline-none focus:bg-background focus:ring-1 focus:ring-foreground selectable"
+      />
       <textarea
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder="what happened today..."
-        rows={5}
+        rows={6}
         className="w-full px-4 py-3 rounded-xl bg-muted text-sm outline-none focus:bg-background focus:ring-1 focus:ring-foreground resize-none selectable"
       />
 
