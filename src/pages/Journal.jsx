@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  ChevronLeft, ChevronRight, ChevronDown, Plus, X, Droplet, MapPin, Trash2, Pencil, Cake, Search,
+  ChevronLeft, ChevronRight, ChevronDown, Plus, X, Droplet, MapPin, Trash2, Pencil, Cake, Search, GripVertical, ChevronUp,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
@@ -374,6 +374,7 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
   const [editing, setEditing] = useState(null); // null | 'new' | entry object
   const [editEvent, setEditEvent] = useState(null); // an event being edited
   const [editBirthday, setEditBirthday] = useState(null); // a birthday being edited (this day's showing of it)
+  const [selecting, setSelecting] = useState(false); // 'select' mode: events can be reordered (drag the grip or use the arrows)
 
   const load = () => {
     setEntries(getJournal().filter((e) => e.date === dateStr));
@@ -386,6 +387,7 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
 
   useEffect(() => {
     load();
+    setSelecting(false);
     // a draft left unsaved (on this exact day) survives navigation and app
     // close — reopen the editor with it instead of discarding, so nothing
     // typed is ever lost until the user explicitly saves or deletes it.
@@ -400,17 +402,20 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateStr]);
 
-  // hold an event and drag it up/down. birthdays sit outside the droppable, so they stay put on top and
+  // tap 'select', then drag an event by its grip (or use its arrows) to reorder. birthdays sit outside the droppable, so they stay put on top and
   // nothing can be dropped above them. the new order is shown straight away and saved in one write.
-  const onEventDragEnd = (result) => {
-    const { source, destination } = result;
-    if (!destination || destination.index === source.index) return;
+  const moveEvent = (from, to) => {
     const birthdays = events.filter(isBirthday);
     const regular = events.filter((e) => !isBirthday(e));
-    const [moved] = regular.splice(source.index, 1);
-    regular.splice(destination.index, 0, moved);
+    if (from === to || to < 0 || to >= regular.length) return;
+    const [moved] = regular.splice(from, 1);
+    regular.splice(to, 0, moved);
     setEvents([...birthdays, ...regular]);
     setEventOrder(regular.map((e) => e.id));
+  };
+  const onEventDragEnd = (result) => {
+    if (!result.destination) return;
+    moveEvent(result.source.index, result.destination.index);
   };
 
   const togglePeriod = () => {
@@ -449,6 +454,14 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-base font-bold lowercase">{format(date, 'EEEE, MMM d')}</h3>
+        {events.filter((e) => !isBirthday(e)).length > 1 && (
+          <button
+            onClick={() => setSelecting((v) => !v)}
+            className={cn('touch-44 ml-auto mr-2 px-3 h-8 rounded-full text-[11px] font-medium lowercase transition-colors', selecting ? 'bg-foreground text-background' : 'bg-muted')}
+          >
+            {selecting ? 'done' : 'select'}
+          </button>
+        )}
         {periodEnabled && (
           <div className="flex items-center gap-2">
             <Droplet className="w-3.5 h-3.5 text-muted-foreground" />
@@ -489,34 +502,46 @@ function DayDetail({ date, onRefresh, periodEnabled }) {
               {(provided) => (
                 <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-1.5">
                   {events.filter((e) => !isBirthday(e)).map((e, index, regular) => (
-                    <Draggable key={e.id} draggableId={String(e.id)} index={index} isDragDisabled={regular.length < 2}>
+                    <Draggable key={e.id} draggableId={String(e.id)} index={index} isDragDisabled={!selecting}>
                       {(prov, snap) => (
-                        // dnd owns this wrapper's transform/transition (that's what makes the slide smooth),
-                        // so the tap-scale animation stays on the button inside it
-                        <div
-                          ref={prov.innerRef}
-                          {...prov.draggableProps}
-                          {...prov.dragHandleProps}
-                          className="select-none"
-                          style={prov.draggableProps.style}
-                        >
-                          <button
-                            onClick={() => setEditEvent(e)}
+                        // dnd owns this wrapper's transform/transition (that's what makes the slide smooth)
+                        <div ref={prov.innerRef} {...prov.draggableProps} style={prov.draggableProps.style}>
+                          <div
                             className={cn(
-                              'w-full text-left flex items-center gap-2 p-3 rounded-2xl border border-border bg-background transition-[transform,box-shadow]',
-                              snap.isDragging ? 'shadow-xl scale-[1.02] ring-1 ring-foreground/20' : 'active:scale-[0.98]'
+                              'w-full flex items-center gap-2 p-3 rounded-2xl border border-border bg-background transition-shadow',
+                              snap.isDragging && 'shadow-xl ring-1 ring-foreground/20'
                             )}
                             style={{ borderLeftWidth: '3px', borderLeftColor: e.color }}
                           >
-                            <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-semibold lowercase truncate">{e.name}</p>
-                              {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
-                              {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
-                              {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
-                            </div>
-                            <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                          </button>
+                            {selecting && (
+                              <div {...prov.dragHandleProps} className="touch-44 -ml-1 px-1 py-2 text-muted-foreground cursor-grab" aria-label="drag to reorder">
+                                <GripVertical className="w-4 h-4" />
+                              </div>
+                            )}
+                            <button
+                              onClick={() => { if (!selecting) setEditEvent(e); }}
+                              className={cn('flex-1 min-w-0 text-left flex items-center gap-2', !selecting && 'active:scale-[0.98] transition-transform')}
+                            >
+                              <MapPin className="w-4 h-4 text-muted-foreground shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-semibold lowercase truncate">{e.name}</p>
+                                {e.subheading && <p className="text-xs text-muted-foreground lowercase">{e.subheading}</p>}
+                                {e.time && <p className="text-xs text-muted-foreground">{timeRange(e)}{e.place ? ` · ${e.place}` : ''}</p>}
+                                {e.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.description}</p>}
+                              </div>
+                              {!selecting && <Pencil className="w-3.5 h-3.5 text-muted-foreground shrink-0" />}
+                            </button>
+                            {selecting && (
+                              <div className="flex flex-col shrink-0">
+                                <button onClick={() => moveEvent(index, index - 1)} disabled={index === 0} className="touch-44 p-0.5 text-muted-foreground disabled:opacity-25" aria-label="move up">
+                                  <ChevronUp className="w-4 h-4" />
+                                </button>
+                                <button onClick={() => moveEvent(index, index + 1)} disabled={index === regular.length - 1} className="touch-44 p-0.5 text-muted-foreground disabled:opacity-25" aria-label="move down">
+                                  <ChevronDown className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
                     </Draggable>
