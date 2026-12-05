@@ -29,7 +29,11 @@ export default function ItemBlock({ folder, onClick, onMenu, onToggle }) {
   const contentColor = isFull ? readableText(item.color) : undefined;
   const mediaCount = (item.media?.length || 0) + (item.photo ? 1 : 0);
   const meta = metaFor(item, folder.type);
-  const bg = isFull ? { backgroundColor: item.color + 'D9' } : undefined;
+  const bg = {
+    ...(isFull ? { backgroundColor: item.color + 'D9' } : {}),
+    ...(tipLeft ? { borderLeftWidth: '4px', borderLeftColor: item.color } : {}),
+    ...(tipRight ? { borderRightWidth: '4px', borderRightColor: item.color } : {}),
+  };
 
   return (
     <button
@@ -37,11 +41,9 @@ export default function ItemBlock({ folder, onClick, onMenu, onToggle }) {
       className={cn('card-no-select group relative block rounded-2xl overflow-hidden active:scale-95 transition-transform text-left w-full h-full', !isFull && 'border border-border', !isFull && 'bg-card') /* solid neutral fill: never see-through, even mid-drag */}
       style={bg}
     >
-      {tipLeft && <span className="absolute top-0 bottom-0 left-0 rounded-r-2xl" style={{ width: '5%', backgroundColor: item.color }} />}
-      {tipRight && <span className="absolute top-0 bottom-0 right-0 rounded-l-2xl" style={{ width: '5%', backgroundColor: item.color }} />}
       <div
         className="relative flex flex-col justify-center h-full gap-1"
-        style={{ paddingLeft: (isTodo || isChecklist) ? (tipLeft ? 'calc(5% + 38px)' : '40px') : tipLeft ? 'calc(5% + 12px)' : '14px', paddingRight: tipRight ? 'calc(5% + 12px)' : '14px', ...(contentColor ? { color: contentColor } : {}) }}
+        style={{ paddingLeft: (isTodo || isChecklist) ? '40px' : '14px', paddingRight: '14px', ...(contentColor ? { color: contentColor } : {}) }}
       >
         <span className={cn('text-sm font-medium lowercase leading-tight line-clamp-4 flex items-start gap-1.5', (isTodo && item.done) && 'line-through opacity-60', (isChecklist && item.done) && 'opacity-60')}>
           {showsIcon(item, folder.type) && <KindIcon className="w-3.5 h-3.5 mt-0.5 shrink-0 opacity-60" />}
@@ -60,7 +62,6 @@ export default function ItemBlock({ folder, onClick, onMenu, onToggle }) {
           aria-checked={!!item.done}
           onClick={(e) => { e.stopPropagation(); onToggle(); }}
           className={cn('touch-44 absolute top-2 left-2.5 w-6 h-6 border-2 flex items-center justify-center', isTodo ? 'rounded-full' : 'rounded-md', item.done ? 'bg-foreground border-foreground' : 'border-foreground/40 bg-background/70')}
-          style={tipLeft ? { left: 'calc(5% + 8px)' } : undefined}
         >
           {item.done && <Check className="w-3.5 h-3.5 text-background" strokeWidth={3} />}
         </span>

@@ -476,6 +476,18 @@ export const reorderItemsByIndex = (folderId, from, to) => {
   saveFolders(folders);
 };
 
+// put a folder's items in the given id order (ids not listed keep their relative order at the end)
+export const reorderItemsByIds = (folderId, ids) => {
+  const folders = getFolders();
+  const folder = folders.find((f) => f.id === folderId);
+  if (!folder) return;
+  const pos = new Map(ids.map((x, i) => [x, i]));
+  const items = folder.items || [];
+  folder.items = items.slice().sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e9) - (pos.has(b.id) ? pos.get(b.id) : 1e9));
+  folder.updated_date = Date.now();
+  saveFolders(folders);
+};
+
 // reorder child folders within a parent by moving the folder in the full array
 // (getChildFolders filters by parent_id in array order, so this reorders them)
 export const reorderChildFoldersByIndex = (parentId, from, to) => {

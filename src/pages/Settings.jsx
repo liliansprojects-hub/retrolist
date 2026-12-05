@@ -22,7 +22,7 @@ const FONTS = [
 ];
 
 export default function Settings() {
-  const { theme, changeTheme, accent, changeAccent, font, changeFont, invert, changeInvert } = useTheme();
+  const { theme, changeTheme, accent, changeAccent, font, changeFont, invert, changeInvert, fontColor, changeFontColor } = useTheme();
   const { logout } = useLocalAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState(getProfile());
@@ -196,6 +196,17 @@ export default function Settings() {
             invert {invert ? '(on)' : ''}
           </button>
           <p className="text-[11px] text-muted-foreground lowercase -mt-2">flips your accent colour into a dark background with light words</p>
+
+          {/* font colour: follows the accent until you pick one, then your pick is kept */}
+          <div>
+            <ColorPicker value={fontColor || accent} onChange={changeFontColor} label="font colour" />
+            <div className="flex items-center justify-between mt-2">
+              <span className="text-[11px] text-muted-foreground lowercase">{fontColor ? 'using your chosen font colour' : 'matching your accent colour'}</span>
+              {fontColor && (
+                <button onClick={() => changeFontColor('')} className="text-xs text-muted-foreground lowercase underline">match accent</button>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 

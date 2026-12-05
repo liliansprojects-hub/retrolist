@@ -3,9 +3,9 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Menu } from 'lucide-react';
 import ItemRow from './ItemRow';
 
-// sorted, drag-to-reorder list of items. "custom" sort enables dragging by a
-// left ≡ handle; newest/oldest/a–z are read-only sorted views.
-export default function ItemsList({ items, sort, setSort, onDragEnd, folderType, folderId, onUpdate, onOpen, emptyText }) {
+// drag-to-reorder list of items: every row has a ≡ handle. dragging from a newest/oldest/a–z view keeps
+// the order you see, applies your move, and switches the list to custom order.
+export default function ItemsList({ items, sort, setSort, onReorder, folderType, folderId, onUpdate, onOpen, emptyText }) {
   const sorted = (() => {
     const arr = items.slice();
     if (sort === 'newest') arr.sort((a, b) => (b.created_date || 0) - (a.created_date || 0));
@@ -13,17 +13,24 @@ export default function ItemsList({ items, sort, setSort, onDragEnd, folderType,
     else if (sort === 'alpha') arr.sort((a, b) => (a.text || '').localeCompare(b.text || ''));
     return arr;
   })();
+  const handleDragEnd = (res) => {
+    if (!res.destination || res.source.index === res.destination.index) return;
+    const ids = sorted.map((i) => i.id);
+    const [moved] = ids.splice(res.source.index, 1);
+    ids.splice(res.destination.index, 0, moved);
+    onReorder?.(ids);
+  };
   return (
     <>
-      <DragDropContext onDragEnd={onDragEnd}>
+      <DragDropContext onDragEnd={handleDragEnd}>
         <Droppable droppableId="items">
           {(provided) => (
             <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-2">
               {sorted.map((item, index) => (
-                <Draggable key={item.id} draggableId={item.id} index={index} isDragDisabled={sort !== 'custom'}>
+                <Draggable key={item.id} draggableId={item.id} index={index}>
                   {(prov) => (
                     <div ref={prov.innerRef} {...prov.draggableProps} className="flex items-stretch gap-0.5">
-                      {sort === 'custom' && (
+                      {(
                         // touch-action: none lets a finger drag the handle instead of scrolling the page (the app sets
                         // pan-x pan-y on html/body, which otherwise wins)
                         <div

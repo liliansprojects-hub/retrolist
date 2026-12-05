@@ -48,7 +48,12 @@ export default function ItemRow({ item, folderType, onUpdate, onOpen }) {
   const padY = short ? 'py-1.5' : 'py-4';
   const minH = short ? 'min-h-[44px]' : 'min-h-[72px]';
 
-  const bg = isFull ? { backgroundColor: item.color + 'D9' } : undefined;
+  // the tip is a thick coloured edge on the rounded card (same as a journal entry), so it curves with the corner
+  const bg = {
+    ...(isFull ? { backgroundColor: item.color + 'D9' } : {}),
+    ...(tipLeft ? { borderLeftWidth: '4px', borderLeftColor: item.color } : {}),
+    ...(tipRight ? { borderRightWidth: '4px', borderRightColor: item.color } : {}),
+  };
 
   return (
     <div
@@ -59,11 +64,9 @@ export default function ItemRow({ item, folderType, onUpdate, onOpen }) {
       )}
       style={bg}
     >
-      {tipLeft && <span className="absolute top-0 bottom-0 left-0 rounded-r-2xl" style={{ width: '5%', backgroundColor: item.color }} />}
-      {tipRight && <span className="absolute top-0 bottom-0 right-0 rounded-l-2xl" style={{ width: '5%', backgroundColor: item.color }} />}
       <div
         className="relative flex items-center gap-2 w-full"
-        style={{ paddingLeft: tipLeft ? 'calc(5% + 12px)' : '16px', paddingRight: tipRight ? 'calc(5% + 12px)' : '12px', ...(contentColor ? { color: contentColor } : {}) }}
+        style={{ paddingLeft: '12px', paddingRight: '12px', ...(contentColor ? { color: contentColor } : {}) }}
       >
         {isTodo && (
           <button onClick={toggle} className={cn('touch-44 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 icon-no-select', item.done ? 'bg-foreground border-foreground' : 'border-border')}>

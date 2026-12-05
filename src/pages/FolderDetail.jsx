@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Plus, Share2, Pencil, Pin, Link as LinkIcon, FolderInput, Copy, ListPlus, Folder as FolderIcon, CheckSquare, List, Star, MapPin, Bell, StickyNote, Palette, Repeat, Calendar, Book, Film, Map as MapIcon, BookHeart, Images, X } from 'lucide-react';
 import {
-  getFolder, getFolders, getChildFolders, addItem, updateItem, deleteItem, moveItem, copyItem, moveItemToRoot, copyItemToRoot, moveFolder, copyFolder, addFolder, updateFolder, deleteFolder, trashFolders, reorderChecklist, reorderItemsByIndex, reorderChildFoldersByIndex, LIST_TYPES, canHold,
+  getFolder, getFolders, getChildFolders, addItem, updateItem, deleteItem, moveItem, copyItem, moveItemToRoot, copyItemToRoot, moveFolder, copyFolder, addFolder, updateFolder, deleteFolder, trashFolders, reorderChecklist, reorderItemsByIds, reorderChildFoldersByIndex, LIST_TYPES, canHold,
 } from '@/lib/store';
 import { parentOf } from '@/lib/itemKinds';
 import AlbumView from '@/components/AlbumView';
@@ -116,9 +116,8 @@ export default function FolderDetail() {
     refresh();
   };
 
-  const onItemDragEnd = (res) => {
-    if (!res.destination || res.source.index === res.destination.index) return;
-    reorderItemsByIndex(id, res.source.index, res.destination.index);
+  const onItemReorder = (ids) => {
+    reorderItemsByIds(id, ids);
     setSort('custom');
     refresh();
   };
@@ -161,7 +160,7 @@ export default function FolderDetail() {
               </button>
             )}
             <button
-              onClick={() => updateFolder(id, { pinned: !folder.pinned })}
+              onClick={() => { updateFolder(id, { pinned: !folder.pinned }); refresh(); }}
               className={`w-8 h-8 rounded-full flex items-center justify-center ${folder.pinned ? 'bg-foreground text-background' : 'bg-muted'}`}
               aria-label="pin"
             >
@@ -230,7 +229,7 @@ export default function FolderDetail() {
               items={folder.items || []}
               sort={sort}
               setSort={setSort}
-              onDragEnd={onItemDragEnd}
+              onReorder={onItemReorder}
               folderType={folder.type}
               folderId={id}
               onUpdate={handleUpdateItem}
@@ -255,7 +254,7 @@ export default function FolderDetail() {
           items={folder.items || []}
           sort={sort}
           setSort={setSort}
-          onDragEnd={onItemDragEnd}
+          onReorder={onItemReorder}
             folderType={folder.type}
             folderId={id}
             onUpdate={handleUpdateItem}
