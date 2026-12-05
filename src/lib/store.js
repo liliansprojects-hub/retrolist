@@ -490,6 +490,17 @@ export const reorderItemsByIds = (folderId, ids) => {
 
 // reorder child folders within a parent by moving the folder in the full array
 // (getChildFolders filters by parent_id in array order, so this reorders them)
+// put a parent's child folders in the given id order (they keep occupying the same slots in the full array)
+export const reorderChildFoldersByIds = (parentId, ids) => {
+  const all = getFolders();
+  const slots = all.map((f, i) => (f.parent_id === parentId ? i : -1)).filter((i) => i >= 0);
+  const byId = new Map(all.map((f) => [f.id, f]));
+  const ordered = ids.map((x) => byId.get(x)).filter((f) => f && f.parent_id === parentId);
+  if (ordered.length !== slots.length) return;
+  slots.forEach((slot, k) => { all[slot] = ordered[k]; });
+  saveFolders(all);
+};
+
 export const reorderChildFoldersByIndex = (parentId, from, to) => {
   if (from === to || from < 0 || to < 0) return;
   const all = getFolders();

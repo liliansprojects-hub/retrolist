@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Share2, Moon, Sun, Monitor, Contrast, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
+  Share2, Moon, Sun, Monitor, Contrast, ChevronDown, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
 } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
@@ -29,6 +29,7 @@ export default function Settings() {
   const [settings, setSettings] = useState(getSettings());
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [periodColorOpen, setPeriodColorOpen] = useState(false);
+  const [fontColorOpen, setFontColorOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [delStep, setDelStep] = useState(0);
   const [delPassword, setDelPassword] = useState('');
@@ -199,13 +200,24 @@ export default function Settings() {
 
           {/* font colour: follows the accent until you pick one, then your pick is kept */}
           <div>
-            <ColorPicker value={fontColor || accent} onChange={changeFontColor} label="font colour" />
-            <div className="flex items-center justify-between mt-2">
-              <span className="text-[11px] text-muted-foreground lowercase">{fontColor ? 'using your chosen font colour' : 'matching your accent colour'}</span>
-              {fontColor && (
-                <button onClick={() => changeFontColor('')} className="text-xs text-muted-foreground lowercase underline">match accent</button>
-              )}
-            </div>
+            <button
+              onClick={() => setFontColorOpen((o) => !o)}
+              className="touch-44 w-full flex items-center gap-3 text-left"
+              aria-expanded={fontColorOpen}
+            >
+              <span className="text-xs font-medium text-muted-foreground lowercase">font colour</span>
+              <span className="w-5 h-5 rounded-full border border-border" style={{ backgroundColor: fontColor || accent }} />
+              <span className="flex-1 text-[11px] text-muted-foreground lowercase">{fontColor ? 'your chosen colour' : 'matching your accent'}</span>
+              <ChevronDown className={cn('w-4 h-4 text-muted-foreground transition-transform', fontColorOpen && 'rotate-180')} />
+            </button>
+            {fontColorOpen && (
+              <div className="mt-3">
+                <ColorPicker value={fontColor || accent} onChange={changeFontColor} label="pick a font colour" />
+                {fontColor && (
+                  <button onClick={() => changeFontColor('')} className="mt-2 text-xs text-muted-foreground lowercase underline">match accent</button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </section>

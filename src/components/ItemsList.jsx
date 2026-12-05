@@ -3,9 +3,10 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Menu } from 'lucide-react';
 import ItemRow from './ItemRow';
 
-// drag-to-reorder list of items: every row has a ≡ handle. dragging from a newest/oldest/a–z view keeps
+// drag-to-reorder list of items: rows show a ≡ handle only while `reordering` is on (the reorder button in the
+// page's top right); otherwise they look plain. dragging from a newest/oldest/a–z view keeps
 // the order you see, applies your move, and switches the list to custom order.
-export default function ItemsList({ items, sort, setSort, onReorder, folderType, folderId, onUpdate, onOpen, emptyText }) {
+export default function ItemsList({ items, sort, setSort, onReorder, reordering = false, folderType, folderId, onUpdate, onOpen, emptyText }) {
   const sorted = (() => {
     const arr = items.slice();
     if (sort === 'newest') arr.sort((a, b) => (b.created_date || 0) - (a.created_date || 0));
@@ -27,10 +28,10 @@ export default function ItemsList({ items, sort, setSort, onReorder, folderType,
           {(provided) => (
             <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-2">
               {sorted.map((item, index) => (
-                <Draggable key={item.id} draggableId={item.id} index={index}>
+                <Draggable key={item.id} draggableId={item.id} index={index} isDragDisabled={!reordering}>
                   {(prov) => (
                     <div ref={prov.innerRef} {...prov.draggableProps} className="flex items-stretch gap-0.5">
-                      {(
+                      {reordering && (
                         // touch-action: none lets a finger drag the handle instead of scrolling the page (the app sets
                         // pan-x pan-y on html/body, which otherwise wins)
                         <div

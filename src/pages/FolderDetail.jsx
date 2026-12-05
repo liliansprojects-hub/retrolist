@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Plus, Share2, Pencil, Pin, Link as LinkIcon, FolderInput, Copy, ListPlus, Folder as FolderIcon, CheckSquare, List, Star, MapPin, Bell, StickyNote, Palette, Repeat, Calendar, Book, Film, Map as MapIcon, BookHeart, Images, X } from 'lucide-react';
+import { ChevronLeft, Plus, Share2, Pencil, Pin, Link as LinkIcon, FolderInput, Copy, ListPlus, Folder as FolderIcon, CheckSquare, List, Star, MapPin, Bell, StickyNote, Palette, Repeat, Calendar, Book, Film, Map as MapIcon, BookHeart, Images, X, ArrowUpDown } from 'lucide-react';
 import {
-  getFolder, getFolders, getChildFolders, addItem, updateItem, deleteItem, moveItem, copyItem, moveItemToRoot, copyItemToRoot, moveFolder, copyFolder, addFolder, updateFolder, deleteFolder, trashFolders, reorderChecklist, reorderItemsByIds, reorderChildFoldersByIndex, LIST_TYPES, canHold,
+  getFolder, getFolders, getChildFolders, addItem, updateItem, deleteItem, moveItem, copyItem, moveItemToRoot, copyItemToRoot, moveFolder, copyFolder, addFolder, updateFolder, deleteFolder, trashFolders, reorderChecklist, reorderItemsByIds, reorderChildFoldersByIds, LIST_TYPES, canHold,
 } from '@/lib/store';
 import { parentOf } from '@/lib/itemKinds';
 import AlbumView from '@/components/AlbumView';
@@ -27,6 +27,7 @@ export default function FolderDetail() {
   const [editingItem, setEditingItem] = useState(null);
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [sort, setSort] = useState('newest');
+  const [reordering, setReordering] = useState(false); // shows the ≡ handles on folders/items
 
   useEffect(() => {
     const load = () => {
@@ -121,9 +122,8 @@ export default function FolderDetail() {
     setSort('custom');
     refresh();
   };
-  const onFolderDragEnd = (res) => {
-    if (!res.destination || res.source.index === res.destination.index) return;
-    reorderChildFoldersByIndex(id, res.source.index, res.destination.index);
+  const onFolderReorder = (ids) => {
+    reorderChildFoldersByIds(id, ids);
     setSort('custom');
     refresh();
   };
@@ -150,6 +150,15 @@ export default function FolderDetail() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="flex gap-2">
+            {!isNote && !isAlbum && (childFolders.length + (folder.items || []).length) > 1 && (
+              <button
+                onClick={() => setReordering((r) => !r)}
+                className={`w-8 h-8 rounded-full flex items-center justify-center ${reordering ? 'bg-foreground text-background' : 'bg-muted'}`}
+                aria-label="reorder"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5" />
+              </button>
+            )}
             {canHold(folder) && (
               <button
                 onClick={() => setCreateSheetOpen(true)}
@@ -217,7 +226,7 @@ export default function FolderDetail() {
       {/* content */}
       <div className="p-6 sm:px-8 space-y-2">
         {childFolders.length > 0 && (
-          <ChildFoldersList folders={childFolders} sort={sort} setSort={setSort} onDragEnd={onFolderDragEnd} />
+          <ChildFoldersList folders={childFolders} sort={sort} setSort={setSort} onReorder={onFolderReorder} reordering={reordering} />
         )}
         {isNote ? (
           <NoteEditor folder={folder} onUpdate={(data) => { updateFolder(id, data); refresh(); }} />
@@ -230,6 +239,7 @@ export default function FolderDetail() {
               sort={sort}
               setSort={setSort}
               onReorder={onItemReorder}
+              reordering={reordering}
               folderType={folder.type}
               folderId={id}
               onUpdate={handleUpdateItem}
@@ -255,6 +265,7 @@ export default function FolderDetail() {
           sort={sort}
           setSort={setSort}
           onReorder={onItemReorder}
+              reordering={reordering}
             folderType={folder.type}
             folderId={id}
             onUpdate={handleUpdateItem}

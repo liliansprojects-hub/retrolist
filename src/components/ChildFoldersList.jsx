@@ -1,12 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { GripVertical, Folder, ChevronRight } from 'lucide-react';
+import { Menu, Folder, ChevronRight } from 'lucide-react';
 import { countItemsDeep, isLeafFolder } from '@/lib/store';
 
-// sorted, drag-to-reorder list of child folders (vertical rows). "custom"
-// sort enables dragging by a left grip handle.
-export default function ChildFoldersList({ folders, sort, setSort, onDragEnd }) {
+// drag-to-reorder list of child folders (vertical rows). rows show a ≡ handle only while `reordering` is on;
+// dragging from a newest/oldest/a–z view keeps the order you see, applies your move and goes to custom order.
+export default function ChildFoldersList({ folders, sort, setSort, onReorder, reordering = false }) {
   const navigate = useNavigate();
   const sorted = (() => {
     const arr = folders.slice();
@@ -15,19 +15,32 @@ export default function ChildFoldersList({ folders, sort, setSort, onDragEnd }) 
     else if (sort === 'alpha') arr.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     return arr;
   })();
+  const handleDragEnd = (res) => {
+    if (!res.destination || res.source.index === res.destination.index) return;
+    const ids = sorted.map((f) => f.id);
+    const [moved] = ids.splice(res.source.index, 1);
+    ids.splice(res.destination.index, 0, moved);
+    onReorder?.(ids);
+  };
   return (
     <div className="mb-4">
-      <DragDropContext onDragEnd={onDragEnd}>
+      <DragDropContext onDragEnd={handleDragEnd}>
         <Droppable droppableId="childfolders">
           {(provided) => (
             <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-2">
               {sorted.map((c, index) => (
-                <Draggable key={c.id} draggableId={c.id} index={index} isDragDisabled={sort !== 'custom'}>
+                <Draggable key={c.id} draggableId={c.id} index={index} isDragDisabled={!reordering}>
                   {(prov) => (
                     <div ref={prov.innerRef} {...prov.draggableProps} className="flex items-stretch gap-0.5">
-                      {sort === 'custom' && (
-                        <div {...prov.dragHandleProps} className="flex items-center justify-center w-3 text-muted-foreground cursor-grab">
-                          <GripVertical className="w-3 h-3" />
+                      {reordering && (
+                        // touch-action: none so a finger drags this instead of scrolling the page
+                        <div
+                          {...prov.dragHandleProps}
+                          style={{ touchAction: 'none' }}
+                          className="flex items-center justify-center w-8 shrink-0 text-muted-foreground cursor-grab active:cursor-grabbing select-none"
+                          aria-label="drag to reorder"
+                        >
+                          <Menu className="w-4 h-4" />
                         </div>
                       )}
                       <button onClick={() => navigate(`/folder/${c.id}`)} className="flex-1 flex items-center gap-3 p-3 rounded-2xl border border-border bg-card active:scale-[0.98] transition-transform text-left min-w-0">

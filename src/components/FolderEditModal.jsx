@@ -13,6 +13,7 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
   const [size, setSize] = useState('portrait');
   const [subtitle, setSubtitle] = useState('');
   const [body, setBody] = useState('');
+  const [resetSize, setResetSize] = useState(false); // staged: applied when "save" is pressed
 
   useEffect(() => {
     if (open) {
@@ -25,6 +26,7 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
       setSize(folder?.size || 'portrait');
       setSubtitle(folder?.subtitle || '');
       setBody(folder?.body || '');
+      setResetSize(false);
     }
   }, [open, folder, defaultType]);
 
@@ -33,10 +35,12 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
   const sz = BLOCK_SIZES.find((s) => s.id === (size || 'portrait')) || BLOCK_SIZES[1];
   const [aw, ah] = sz.ratio.split('/').map((n) => Number(n.trim()));
   const coverAspect = aw / ah;
+  // a block counts as resized once it has a dragged width/height of its own (the size options below are ignored then)
+  const isResized = !!folder && (folder.w != null || folder.h != null);
 
   const handleSave = () => {
     if (!name.trim()) return;
-    onSave({ name: name.trim(), type, color, cover, emoji: emoji.trim(), size, subtitle: subtitle.trim(), ...(type === 'note' ? { body } : {}), ...(defaultParentId && !folder ? { parent_id: defaultParentId } : {}) });
+    onSave({ name: name.trim(), type, color, cover, emoji: emoji.trim(), size, subtitle: subtitle.trim(), ...(resetSize ? { w: null, h: null, aspect: null, span: null } : {}), ...(type === 'note' ? { body } : {}), ...(defaultParentId && !folder ? { parent_id: defaultParentId } : {}) });
     onClose();
   };
 
@@ -136,6 +140,15 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
                 );
               })}
             </div>
+            {isResized && (
+              <p className="mt-2 text-[11px] text-muted-foreground lowercase">
+                {resetSize ? (
+                  <>back to {sz.label} size when you save · <button onClick={() => setResetSize(false)} className="underline">undo</button></>
+                ) : (
+                  <>this block was resized · <button onClick={() => setResetSize(true)} className="underline">revert to default size</button></>
+                )}
+              </p>
+            )}
           </div>
 
           <ImageUpload value={cover} onChange={setCover} label="cover photo" aspect={coverAspect} maxSize={2000} quality={0.9} className="" />
