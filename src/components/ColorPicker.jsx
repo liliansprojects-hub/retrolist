@@ -112,12 +112,16 @@ function ColourPopup({ initial, onConfirm, onCancel }) {
   );
 }
 
-export default function ColorPicker({ value, onChange, label = 'colour' }) {
+// palette: optional replacement for the preset swatches. validate(hex) -> bool: when given, swatches in "my colours"
+// that fail it are hidden and a custom shade that fails it is refused with invalidMessage.
+export default function ColorPicker({ value, onChange, label = 'colour', palette: paletteProp, validate, invalidMessage = 'that colour won’t work here' }) {
   const [showAll, setShowAll] = useState(false);
   const [popup, setPopup] = useState(false);
 
-  const palette = showAll ? COLORS : COLORS.slice(0, 36);
-  const isCustom = !!value && !COLORS.includes(value);
+  const all = paletteProp || COLORS;
+  const palette = showAll ? all : all.slice(0, 36);
+  const [err, setErr] = useState('');
+  const isCustom = !!value && !all.includes(value);
 
   // "my colours": every custom shade you confirm is kept (exact hex) so it can be picked again anywhere
   const [mine, setMine] = useState(() => getSettings().myColours || []);
@@ -129,6 +133,7 @@ export default function ColorPicker({ value, onChange, label = 'colour' }) {
     saveSettings({ myColours: next });
     setMine(next);
   };
+  const shownMine = validate ? mine.filter((c) => validate(c)) : mine;
   const forget = (hex) => {
     const next = (getSettings().myColours || []).filter((c) => c !== hex);
     saveSettings({ myColours: next });
@@ -151,7 +156,7 @@ export default function ColorPicker({ value, onChange, label = 'colour' }) {
         {palette.map((c) => (
           <button
             key={c}
-            onClick={() => onChange(c)}
+            onClick={() => { setErr(''); onChange(c); }}
             className={cn(
               'w-8 h-8 rounded-full border-2 transition-transform active:scale-90 icon-no-select',
               value === c ? 'border-foreground scale-110' : 'border-transparent'
@@ -179,14 +184,15 @@ export default function ColorPicker({ value, onChange, label = 'colour' }) {
         <span className="text-xs text-muted-foreground lowercase">custom colour</span>
         {isCustom && <span className="w-6 h-6 rounded-full border-2 border-foreground" style={{ backgroundColor: value }} />}
       </div>
-      {mine.length > 0 && (
+      {err && <p className="mt-2 text-[11px] text-destructive lowercase">{err}</p>}
+      {shownMine.length > 0 && (
         <div className="mt-3">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-medium text-muted-foreground lowercase">my colours</span>
             <button onClick={() => setEditMine(!editMine)} className="text-xs text-muted-foreground lowercase underline">{editMine ? 'done' : 'edit'}</button>
           </div>
           <div className="grid grid-cols-9 gap-2">
-            {mine.map((c) => (
+            {shownMine.map((c) => (
               <div key={c} className="relative w-8 h-8">
                 <button
                   onClick={() => (editMine ? forget(c) : onChange(c))}
@@ -212,7 +218,10 @@ export default function ColorPicker({ value, onChange, label = 'colour' }) {
         <ColourPopup
           initial={value}
           onCancel={() => setPopup(false)}
-          onConfirm={(hex) => { remember(hex); onChange(hex); setPopup(false); }}
+          onConfirm={(hex) => {
+            if (validate && !validate(hex)) { setErr(invalidMessage); setPopup(false); return; }
+            setErr(''); remember(hex); onChange(hex); setPopup(false);
+          }}
         />
       )}
     </div>

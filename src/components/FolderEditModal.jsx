@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Trash2 } from 'lucide-react';
+import { X, Trash2, RotateCcw } from 'lucide-react';
 import ColorPicker from './ColorPicker';
 import ImageUpload from './ImageUpload';
 import { LIST_TYPES, BLOCK_SIZES } from '@/lib/store';
@@ -34,9 +34,13 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
 
   const sz = BLOCK_SIZES.find((s) => s.id === (size || 'portrait')) || BLOCK_SIZES[1];
   const [aw, ah] = sz.ratio.split('/').map((n) => Number(n.trim()));
-  const coverAspect = aw / ah;
+  // the cover cropper follows the block's real shape: a dragged custom size if it's staying, else the chosen option
+  const keepsCustomSize = !!folder && folder.w != null && folder.h != null && !resetSize;
+  const coverAspect = keepsCustomSize ? folder.w / folder.h : aw / ah;
   // a block counts as resized once it has a dragged width/height of its own (the size options below are ignored then)
   const isResized = !!folder && (folder.w != null || folder.h != null);
+  // picking a shape option also drops any dragged / older custom shape, otherwise it would have no visible effect
+  const hasCustomShape = !!folder && (folder.w != null || folder.h != null || folder.aspect != null || folder.span === 2);
 
   const handleSave = () => {
     if (!name.trim()) return;
@@ -118,7 +122,19 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
           </div>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground lowercase block mb-1.5">size</label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-medium text-muted-foreground lowercase">size</label>
+              {isResized && (
+                <button
+                  onClick={() => setResetSize((r) => !r)}
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] lowercase transition-colors ${resetSize ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground'}`}
+                  aria-label="revert to default size"
+                  title="revert to default size"
+                >
+                  <RotateCcw className="w-3 h-3" /> default
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               {BLOCK_SIZES.map((s) => {
                 const [aw, ah] = s.ratio.split('/').map((n) => Number(n.trim()));
@@ -128,7 +144,7 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
                 return (
                   <button
                     key={s.id}
-                    onClick={() => setSize(s.id)}
+                    onClick={() => { setSize(s.id); if (hasCustomShape) setResetSize(true); }}
                     className={`flex flex-col items-center gap-1 px-2.5 py-2 rounded-xl border transition-colors ${size === s.id ? 'border-foreground bg-foreground/5' : 'border-border bg-muted'}`}
                   >
                     <span
@@ -140,15 +156,6 @@ export default function FolderEditModal({ open, onClose, onSave, onDelete, folde
                 );
               })}
             </div>
-            {isResized && (
-              <p className="mt-2 text-[11px] text-muted-foreground lowercase">
-                {resetSize ? (
-                  <>back to {sz.label} size when you save · <button onClick={() => setResetSize(false)} className="underline">undo</button></>
-                ) : (
-                  <>this block was resized · <button onClick={() => setResetSize(true)} className="underline">revert to default size</button></>
-                )}
-              </p>
-            )}
           </div>
 
           <ImageUpload value={cover} onChange={setCover} label="cover photo" aspect={coverAspect} maxSize={2000} quality={0.9} className="" />

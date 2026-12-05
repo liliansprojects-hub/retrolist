@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Share2, Moon, Sun, Monitor, Contrast, ChevronDown, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
+  Share2, Moon, Sun, Monitor, Contrast, ChevronDown, RotateCcw, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
 } from 'lucide-react';
-import { useTheme } from '@/lib/theme';
+import { useTheme, fontColourOk, contrastOfHex } from '@/lib/theme';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
 import { getProfile, saveProfile, deleteAccount, createShare, getSettings, saveSettings, resetAllData } from '@/lib/store';
 import { deleteAccountRemote } from '@/lib/cloudSync';
@@ -12,8 +12,17 @@ import ColorPicker from '@/components/ColorPicker';
 import ImageUpload from '@/components/ImageUpload';
 import ShareDialog from '@/components/ShareDialog';
 import EmailSection from '@/components/EmailSection';
-import { getAllPhotos, getAllFiles } from '@/lib/store';
+import { getAllPhotos, getAllFiles, COLORS } from '@/lib/store';
 import { cn } from '@/lib/utils';
+
+// settings palettes: the preset list with most of the greys removed (one mid grey, black and white stay)
+const isGrey = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return Math.max(r, g, b) - Math.min(r, g, b) < 16;
+};
+const KEEP_GREYS = ['#000000', '#ffffff', '#737373'];
+const SETTINGS_COLORS = [...new Set(COLORS.map((c) => c.toLowerCase()))].filter((c) => !isGrey(c) || KEEP_GREYS.includes(c));
 
 const FONTS = [
   { id: 'nunito', label: 'nunito', style: { fontFamily: 'Nunito, sans-serif' } },
@@ -22,7 +31,7 @@ const FONTS = [
 ];
 
 export default function Settings() {
-  const { theme, changeTheme, accent, changeAccent, font, changeFont, invert, changeInvert, fontColor, changeFontColor } = useTheme();
+  const { theme, changeTheme, accent, changeAccent, font, changeFont, invert, changeInvert, fontColor, changeFontColor, isDark } = useTheme();
   const { logout } = useLocalAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState(getProfile());
@@ -87,6 +96,11 @@ export default function Settings() {
     if (!delConfirm) { setDelError('Please confirm you understand this is permanent.'); return; }
     await handleDeleteAccount();
   };
+
+  // font colours offered: readable on the current background (dark-ish on a light theme, light on an inverted /
+  // dark one) and never the same as, or too close to, the accent
+  const fontPalette = SETTINGS_COLORS.filter((c) => fontColourOk(c, accent, isDark, invert, 4.5));
+  const fontValid = (hex) => fontColourOk(hex, accent, isDark, invert, 3);
 
   const themeOptions = [
     { id: 'system', label: 'auto', icon: Monitor },
@@ -185,7 +199,7 @@ export default function Settings() {
             </div>
           </div>
 
-          <ColorPicker value={accent} onChange={changeAccent} label="accent colour" />
+          <ColorPicker value={accent} onChange={changeAccent} label="accent colour" palette={SETTINGS_COLORS} />
           <button
             onClick={() => changeInvert(!invert)}
             className={cn(
@@ -196,26 +210,41 @@ export default function Settings() {
             <Contrast className="w-4 h-4" />
             invert {invert ? '(on)' : ''}
           </button>
-          <p className="text-[11px] text-muted-foreground lowercase -mt-2">flips your accent colour into a dark background with light words</p>
 
-          {/* font colour: follows the accent until you pick one, then your pick is kept */}
-          <div>
-            <button
-              onClick={() => setFontColorOpen((o) => !o)}
-              className="touch-44 w-full flex items-center gap-3 text-left"
-              aria-expanded={fontColorOpen}
-            >
-              <span className="text-xs font-medium text-muted-foreground lowercase">font colour</span>
-              <span className="w-5 h-5 rounded-full border border-border" style={{ backgroundColor: fontColor || accent }} />
-              <span className="flex-1 text-[11px] text-muted-foreground lowercase">{fontColor ? 'your chosen colour' : 'matching your accent'}</span>
-              <ChevronDown className={cn('w-4 h-4 text-muted-foreground transition-transform', fontColorOpen && 'rotate-180')} />
-            </button>
+          {/* font colour: follows the accent until you pick one, then your pick is kept. only the text changes. */}
+          <div className="rounded-xl border border-border bg-muted/40 p-3">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setFontColorOpen((o) => !o)}
+                className="touch-44 flex-1 min-w-0 flex items-center gap-3 text-left"
+                aria-expanded={fontColorOpen}
+              >
+                <span className="text-sm font-semibold lowercase">font colour</span>
+                <span className="w-6 h-6 rounded-full border-2 border-border shrink-0" style={{ backgroundColor: fontColor || accent }} />
+                <span className="flex-1 min-w-0 truncate text-[11px] text-muted-foreground lowercase">{fontColor ? 'your colour' : 'matches accent'}</span>
+                <ChevronDown className={cn('w-4 h-4 text-muted-foreground shrink-0 transition-transform', fontColorOpen && 'rotate-180')} />
+              </button>
+              {fontColor && (
+                <button
+                  onClick={() => changeFontColor('')}
+                  className="touch-44 w-8 h-8 rounded-full bg-background border border-border flex items-center justify-center shrink-0"
+                  aria-label="match accent"
+                  title="match accent"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
+                </button>
+              )}
+            </div>
             {fontColorOpen && (
               <div className="mt-3">
-                <ColorPicker value={fontColor || accent} onChange={changeFontColor} label="pick a font colour" />
-                {fontColor && (
-                  <button onClick={() => changeFontColor('')} className="mt-2 text-xs text-muted-foreground lowercase underline">match accent</button>
-                )}
+                <ColorPicker
+                  value={fontColor || accent}
+                  onChange={changeFontColor}
+                  label="pick a font colour"
+                  palette={fontPalette}
+                  validate={fontValid}
+                  invalidMessage="too close to your background or accent — pick another"
+                />
               </div>
             )}
           </div>

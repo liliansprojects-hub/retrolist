@@ -37,11 +37,11 @@ function contrast(c1, c2) {
 function hsl(c) { return rgbToHslString(c.r, c.g, c.b); }
 
 // derive a full token palette from an accent hex, for the given mode
-function deriveTokens(accentHex, isDark, invert = false, fontColor = '') {
+// the background + default text colour a given accent / mode produces (before any font-colour pick)
+function baseColours(accentHex, isDark, invert) {
   const accent = hexToRgb(accentHex || '#1a1a1a');
   const white = { r: 255, g: 255, b: 255 };
   const black = { r: 10, g: 10, b: 12 };
-
   let bg, fg;
   if (invert) {
     // inverted: a dark shade of the accent as the background, a light tint of the accent for the words
@@ -71,8 +71,28 @@ function deriveTokens(accentHex, isDark, invert = false, fontColor = '') {
     while (contrast(fg, bg) < 4.5 && tries < 12) { fg = mix(fg, black, 0.12); tries++; }
   }
 
-  // a font colour picked in settings wins over the derived text colour (in every mode)
-  if (fontColor && /^#[0-9a-f]{6}$/i.test(fontColor)) fg = hexToRgb(fontColor);
+  return { accent, bg, fg };
+}
+
+// is this font colour usable on this accent + mode? readable on the background and not (nearly) the accent itself
+export function fontColourOk(fontHex, accentHex, isDark, invert, minContrast = 3) {
+  if (!/^#[0-9a-f]{6}$/i.test(fontHex || '')) return false;
+  const { accent, bg } = baseColours(accentHex, isDark, invert);
+  const f = hexToRgb(fontHex);
+  const dist = Math.sqrt((f.r - accent.r) ** 2 + (f.g - accent.g) ** 2 + (f.b - accent.b) ** 2);
+  return contrast(f, bg) >= minContrast && dist >= 50;
+}
+
+// derive a full token palette from an accent hex, for the given mode
+function deriveTokens(accentHex, isDark, invert = false, fontColor = '') {
+  const { accent, bg, fg: baseFg } = baseColours(accentHex, isDark, invert);
+  const white = { r: 255, g: 255, b: 255 };
+
+  // a font colour picked in settings replaces ONLY the text colour — every background / border tint below is
+  // still built from the accent-derived colour (baseFg), so changing the font never shifts the backgrounds.
+  // (ignored while it would be unreadable or too close to the accent, e.g. after switching light / dark)
+  let fg = baseFg;
+  if (fontColourOk(fontColor, accentHex, isDark, invert)) fg = hexToRgb(fontColor);
 
   const card = isDark ? mix(bg, accent, 0.04) : mix(white, accent, 0.02);
   const cardFg = fg;
@@ -80,13 +100,13 @@ function deriveTokens(accentHex, isDark, invert = false, fontColor = '') {
   const popoverFg = fg;
   const primary = fg;
   const primaryFg = bg;
-  const secondary = mix(bg, fg, isDark ? 0.1 : 0.06);
+  const secondary = mix(bg, baseFg, isDark ? 0.1 : 0.06);
   const secondaryFg = fg;
-  const muted = mix(bg, fg, isDark ? 0.08 : 0.05);
+  const muted = mix(bg, baseFg, isDark ? 0.08 : 0.05);
   const mutedFg = mix(fg, bg, 0.4);
   const accentTok = fg;
   const accentFg = bg;
-  const border = mix(bg, fg, isDark ? 0.16 : 0.1);
+  const border = mix(bg, baseFg, isDark ? 0.16 : 0.1);
   const input = border;
   const ring = fg;
 
@@ -161,3 +181,5 @@ export function ThemeProvider({ children }) {
 }
 
 export const useTheme = () => useContext(ThemeContext);
+// colour helpers for the settings pickers
+export const contrastOfHex = (aHex, bHex) => contrast(hexToRgb(aHex), hexToRgb(bHex));
