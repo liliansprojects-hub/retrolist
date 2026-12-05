@@ -517,7 +517,7 @@ export const reorderChildFoldersByIndex = (parentId, from, to) => {
 };
 
 // ── color palette ──
-export const COLORS = [
+const ALL_COLORS = [
   '#000000', '#1a1a1a', '#2d2d2d', '#404040', '#525252', '#737373', '#a3a3a3', '#d4d4d4', '#ffffff',
   '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', '#10b981', '#14b8a6', '#06b6d4',
   '#0ea5e9', '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#e11d48',
@@ -539,6 +539,44 @@ export const COLORS = [
   '#fff7ed', '#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412',
   '#f0fdf4', '#dcfce7', '#bbf7d0', '#86efac', '#4ade80', '#22c55e', '#16a34a', '#15803d', '#166534',
 ];
+
+// ── palette thinning ──
+// the full preset list has many near-identical shades. thinPalette keeps at most `perHue` clearly different
+// shades (spread from dark to light, never closer than a visible step) of each colour family, plus up to 3 greys.
+function hexToHslLite(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (d === 0) return { h: 0, s: 0, l, grey: true };
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  return { h, s: d / (1 - Math.abs(2 * l - 1)), l, grey: d < 16 / 255 };
+}
+const HUE_EDGES = [15, 45, 70, 100, 165, 190, 215, 255, 290, 345]; // red | orange | yellow | lime | green | teal | sky | blue | violet | pink | red
+const hueFamily = (h) => { const i = HUE_EDGES.findIndex((e) => h < e); return i === -1 ? 0 : i === 0 ? 0 : i; };
+function pickSpread(list, targets, minGap) {
+  const picked = [];
+  targets.forEach((t) => {
+    const c = list
+      .filter((x) => !picked.includes(x) && picked.every((p) => Math.abs(p.l - x.l) >= minGap))
+      .sort((x, y) => Math.abs(x.l - t) - Math.abs(y.l - t))[0];
+    if (c) picked.push(c);
+  });
+  return picked;
+}
+const SPREAD = { 1: [0.5], 2: [0.4, 0.72], 3: [0.32, 0.55, 0.8] };
+export function thinPalette(list, perHue = 3) {
+  const uniq = [...new Set(list.map((c) => c.toLowerCase()))].map((hex) => ({ hex, ...hexToHslLite(hex) }));
+  const out = [];
+  out.push(...pickSpread(uniq.filter((x) => x.grey), [0, 0.45, 1], 0.15).sort((a, b) => a.l - b.l));
+  const fam = new Map();
+  uniq.filter((x) => !x.grey).forEach((x) => { const k = hueFamily(x.h); fam.set(k, [...(fam.get(k) || []), x]); });
+  [...fam.keys()].sort((a, b) => a - b).forEach((k) => {
+    out.push(...pickSpread(fam.get(k), SPREAD[perHue] || SPREAD[3], 0.1).sort((a, b) => a.l - b.l));
+  });
+  return out.map((x) => x.hex);
+}
+export const COLORS = thinPalette(ALL_COLORS, 3);
 
 // ── list type definitions ──
 export const LIST_TYPES = {

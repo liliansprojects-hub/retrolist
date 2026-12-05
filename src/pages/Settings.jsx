@@ -12,17 +12,11 @@ import ColorPicker from '@/components/ColorPicker';
 import ImageUpload from '@/components/ImageUpload';
 import ShareDialog from '@/components/ShareDialog';
 import EmailSection from '@/components/EmailSection';
-import { getAllPhotos, getAllFiles, COLORS } from '@/lib/store';
+import { getAllPhotos, getAllFiles, COLORS, thinPalette } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
-// settings palettes: the preset list with most of the greys removed (one mid grey, black and white stay)
-const isGrey = (hex) => {
-  const n = parseInt(hex.slice(1), 16);
-  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-  return Math.max(r, g, b) - Math.min(r, g, b) < 16;
-};
-const KEEP_GREYS = ['#000000', '#ffffff', '#737373'];
-const SETTINGS_COLORS = [...new Set(COLORS.map((c) => c.toLowerCase()))].filter((c) => !isGrey(c) || KEEP_GREYS.includes(c));
+// settings palette = the (already thinned) presets: max 3 shades per colour, one grey plus black and white
+const SETTINGS_COLORS = COLORS;
 
 const FONTS = [
   { id: 'nunito', label: 'nunito', style: { fontFamily: 'Nunito, sans-serif' } },
@@ -99,7 +93,8 @@ export default function Settings() {
 
   // font colours offered: readable on the current background (dark-ish on a light theme, light on an inverted /
   // dark one) and never the same as, or too close to, the accent
-  const fontPalette = SETTINGS_COLORS.filter((c) => fontColourOk(c, accent, isDark, invert, 4.5));
+  // (and thinned hard: at most 2 shades of any one colour)
+  const fontPalette = thinPalette(SETTINGS_COLORS.filter((c) => fontColourOk(c, accent, isDark, invert, 4.5)), 2);
   const fontValid = (hex) => fontColourOk(hex, accent, isDark, invert, 3);
 
   const themeOptions = [

@@ -145,12 +145,14 @@ export default function ColorPicker({ value, onChange, label = 'colour', palette
     <div>
       <div className="flex items-center justify-between mb-2">
         <span className="text-xs font-medium text-muted-foreground lowercase">{label}</span>
-        <button
-          onClick={() => setShowAll(!showAll)}
-          className="text-xs text-muted-foreground lowercase underline"
-        >
-          {showAll ? 'less' : 'more'}
-        </button>
+        {all.length > 36 && (
+          <button
+            onClick={() => setShowAll(!showAll)}
+            className="text-xs text-muted-foreground lowercase underline"
+          >
+            {showAll ? 'less' : 'more'}
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-9 gap-2">
         {palette.map((c) => (
