@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Share2, Moon, Sun, Monitor, Contrast, ChevronDown, RotateCcw, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
+  Share2, Moon, Sun, Monitor, ChevronDown, RotateCcw, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
 } from 'lucide-react';
 import { useTheme, fontColourOk, contrastOfHex } from '@/lib/theme';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
@@ -25,7 +25,7 @@ const FONTS = [
 ];
 
 export default function Settings() {
-  const { theme, changeTheme, accent, changeAccent, font, changeFont, invert, changeInvert, fontColor, changeFontColor, isDark } = useTheme();
+  const { theme, changeTheme, accent, changeAccent, font, changeFont, fontColor, changeFontColor, isDark } = useTheme();
   const { logout } = useLocalAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState(getProfile());
@@ -92,10 +92,9 @@ export default function Settings() {
     await handleDeleteAccount();
   };
 
-  // font colours offered: readable on the current background (dark-ish on a light theme, light on an inverted /
-  // dark one) and never the same as, or too close to, the accent
-  const fontPalette = FONT_COLORS.filter((c) => fontColourOk(c, accent, isDark, invert, 4.5));
-  const fontValid = (hex) => fontColourOk(hex, accent, isDark, invert, 3);
+  // font colours offered: readable on the current background (dark-ish on a light theme, light on a dark one) and never the same as, or too close to, the accent
+  const fontPalette = FONT_COLORS.filter((c) => fontColourOk(c, accent, isDark, 4.5));
+  const fontValid = (hex) => fontColourOk(hex, accent, isDark, 3);
 
   const themeOptions = [
     { id: 'system', label: 'auto', icon: Monitor },
@@ -212,16 +211,6 @@ export default function Settings() {
               </div>
             )}
           </div>
-          <button
-            onClick={() => changeInvert(!invert)}
-            className={cn(
-              'touch-44 w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium lowercase transition-colors',
-              invert ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground'
-            )}
-          >
-            <Contrast className="w-4 h-4" />
-            invert {invert ? '(on)' : ''}
-          </button>
 
           {/* font colour: follows the accent until you pick one, then your pick is kept. only the text changes. */}
           <div className="rounded-xl border border-border bg-muted/40 p-3">
