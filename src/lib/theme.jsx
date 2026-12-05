@@ -37,13 +37,20 @@ function contrast(c1, c2) {
 function hsl(c) { return rgbToHslString(c.r, c.g, c.b); }
 
 // derive a full token palette from an accent hex, for the given mode
-function deriveTokens(accentHex, isDark) {
+function deriveTokens(accentHex, isDark, invert = false) {
   const accent = hexToRgb(accentHex || '#1a1a1a');
   const white = { r: 255, g: 255, b: 255 };
   const black = { r: 10, g: 10, b: 12 };
 
   let bg, fg;
-  if (isDark) {
+  if (invert) {
+    // inverted: a dark shade of the accent as the background, a light tint of the accent for the words
+    // (red -> dark red background, light red text)
+    bg = mix(black, accent, 0.38);
+    fg = mix(accent, white, 0.6);
+    let tries = 0;
+    while (contrast(fg, bg) < 4.5 && tries < 12) { fg = mix(fg, white, 0.12); tries++; }
+  } else if (isDark) {
     bg = mix(black, accent, 0.14);
     fg = mix(accent, white, 0.78);
     // ensure readability on dark bg
@@ -99,6 +106,7 @@ const ThemeContext = createContext();
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => getProfile().theme || 'system');
   const [accent, setAccent] = useState(() => getProfile().accent || '#1a1a1a');
+  const [invert, setInvert] = useState(() => !!getProfile().invert);
   const [font, setFont] = useState(() => getProfile().font || 'nunito');
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -111,15 +119,16 @@ export function ThemeProvider({ children }) {
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const isDark = theme === 'dark' || (theme === 'system' && systemDark);
+  // invert always renders the dark look, whatever light / dark / auto says
+  const isDark = invert || theme === 'dark' || (theme === 'system' && systemDark);
 
   // apply theme class + accent-derived tokens together
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', isDark);
-    const tokens = deriveTokens(accent, isDark);
+    const tokens = deriveTokens(accent, isDark, invert);
     Object.entries(tokens).forEach(([k, v]) => root.style.setProperty(k, v));
-  }, [isDark, accent]);
+  }, [isDark, accent, invert]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -129,10 +138,11 @@ export function ThemeProvider({ children }) {
 
   const changeTheme = (t) => { setTheme(t); saveProfile({ theme: t }); };
   const changeAccent = (c) => { setAccent(c); saveProfile({ accent: c }); };
+  const changeInvert = (v) => { setInvert(v); saveProfile({ invert: v }); };
   const changeFont = (f) => { setFont(f); saveProfile({ font: f }); };
 
   return (
-    <ThemeContext.Provider value={{ theme, isDark, accent, font, changeTheme, changeAccent, changeFont, systemDark }}>
+    <ThemeContext.Provider value={{ theme, isDark, accent, font, invert, changeInvert, changeTheme, changeAccent, changeFont, systemDark }}>
       {children}
     </ThemeContext.Provider>
   );

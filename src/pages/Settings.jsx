@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Share2, Moon, Sun, Monitor, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
+  Share2, Moon, Sun, Monitor, Contrast, Type, AlertCircle, LogOut, ChevronRight, Check, FolderOpen, FileText, Trash2,
 } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
@@ -22,7 +22,7 @@ const FONTS = [
 ];
 
 export default function Settings() {
-  const { theme, changeTheme, accent, changeAccent, font, changeFont } = useTheme();
+  const { theme, changeTheme, accent, changeAccent, font, changeFont, invert, changeInvert } = useTheme();
   const { logout } = useLocalAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState(getProfile());
@@ -185,6 +185,17 @@ export default function Settings() {
           </div>
 
           <ColorPicker value={accent} onChange={changeAccent} label="accent colour" />
+          <button
+            onClick={() => changeInvert(!invert)}
+            className={cn(
+              'touch-44 w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium lowercase transition-colors',
+              invert ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground'
+            )}
+          >
+            <Contrast className="w-4 h-4" />
+            invert {invert ? '(on)' : ''}
+          </button>
+          <p className="text-[11px] text-muted-foreground lowercase -mt-2">flips your accent colour into a dark background with light words</p>
         </div>
       </section>
 

@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
-import { COLORS } from '@/lib/store';
+import { COLORS, getSettings, saveSettings } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 // ── colour maths ──
@@ -119,6 +119,23 @@ export default function ColorPicker({ value, onChange, label = 'colour' }) {
   const palette = showAll ? COLORS : COLORS.slice(0, 36);
   const isCustom = !!value && !COLORS.includes(value);
 
+  // "my colours": every custom shade you confirm is kept (exact hex) so it can be picked again anywhere
+  const [mine, setMine] = useState(() => getSettings().myColours || []);
+  const [editMine, setEditMine] = useState(false);
+  const remember = (hex) => {
+    const h = hex.toLowerCase();
+    if (COLORS.some((c) => c.toLowerCase() === h)) return; // already a preset
+    const next = [h, ...(getSettings().myColours || []).filter((c) => c !== h)].slice(0, 54);
+    saveSettings({ myColours: next });
+    setMine(next);
+  };
+  const forget = (hex) => {
+    const next = (getSettings().myColours || []).filter((c) => c !== hex);
+    saveSettings({ myColours: next });
+    setMine(next);
+    if (!next.length) setEditMine(false);
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
@@ -162,11 +179,40 @@ export default function ColorPicker({ value, onChange, label = 'colour' }) {
         <span className="text-xs text-muted-foreground lowercase">custom colour</span>
         {isCustom && <span className="w-6 h-6 rounded-full border-2 border-foreground" style={{ backgroundColor: value }} />}
       </div>
+      {mine.length > 0 && (
+        <div className="mt-3">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-muted-foreground lowercase">my colours</span>
+            <button onClick={() => setEditMine(!editMine)} className="text-xs text-muted-foreground lowercase underline">{editMine ? 'done' : 'edit'}</button>
+          </div>
+          <div className="grid grid-cols-9 gap-2">
+            {mine.map((c) => (
+              <div key={c} className="relative w-8 h-8">
+                <button
+                  onClick={() => (editMine ? forget(c) : onChange(c))}
+                  className={cn(
+                    'w-8 h-8 rounded-full border-2 transition-transform active:scale-90 icon-no-select',
+                    value?.toLowerCase() === c ? 'border-foreground scale-110' : 'border-transparent'
+                  )}
+                  style={{ backgroundColor: c }}
+                  aria-label={editMine ? `remove ${c}` : `use ${c}`}
+                >
+                  {editMine ? (
+                    <X className="w-3.5 h-3.5 mx-auto" style={{ color: parseInt(c.slice(1, 3), 16) > 180 ? '#000' : '#fff' }} />
+                  ) : value?.toLowerCase() === c ? (
+                    <Check className="w-3.5 h-3.5 mx-auto" style={{ color: parseInt(c.slice(1, 3), 16) > 180 ? '#000' : '#fff' }} />
+                  ) : null}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {popup && (
         <ColourPopup
           initial={value}
           onCancel={() => setPopup(false)}
-          onConfirm={(hex) => { onChange(hex); setPopup(false); }}
+          onConfirm={(hex) => { remember(hex); onChange(hex); setPopup(false); }}
         />
       )}
     </div>

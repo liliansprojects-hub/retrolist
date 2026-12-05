@@ -41,16 +41,12 @@ export default function ItemRow({ item, folderType, onUpdate, onOpen }) {
 
   const meta = metaFor(item, folderType === 'reminder' ? 'todo' : folderType);
 
-  // "short" needs to read as clearly shorter regardless of what content the
-  // row happens to have (a subheading/meta line can otherwise make both
-  // options size out to nearly the same height, since a min-height only
-  // wins when it's taller than the content itself). widening the gap here
-  // and cutting the meta/media line's own vertical footprint in "short"
-  // mode makes the two options unmistakably different sizes in every case,
-  // not just for a single bare line of text.
+  // "short" compresses the row (less padding, smaller meta text) but keeps the subheading in the preview.
   const short = item.itemHeight === 'short';
-  const padY = short ? 'py-1' : 'py-4';
-  const minH = short ? 'min-h-[34px]' : 'min-h-[72px]';
+  // short still shows the subheading/meta line (just tighter): smaller padding, no fixed min-height beyond the
+  // title + one small line
+  const padY = short ? 'py-1.5' : 'py-4';
+  const minH = short ? 'min-h-[44px]' : 'min-h-[72px]';
 
   const bg = isFull ? { backgroundColor: item.color + 'D9' } : undefined;
 
@@ -82,9 +78,9 @@ export default function ItemRow({ item, folderType, onUpdate, onOpen }) {
         {showsIcon(item, folderType) && <KindIcon className="w-4 h-4 shrink-0 opacity-60" />}
         <div className="flex-1 min-w-0 flex flex-col justify-center leading-tight">
           <input value={item.text || ''} onChange={(e) => onUpdate(item.id, { text: e.target.value })} placeholder="type something..." className={textClass} />
-          {!short && (meta.length > 0 || mediaCount > 0) && (
+          {(meta.length > 0 || mediaCount > 0) && (
             // one line: a long subheading is cut off with an ellipsis (never wrapped or pushed under the arrow)
-            <div className={cn('flex items-center gap-2 min-w-0 pr-3 text-[11px] lowercase', isFull ? '' : 'text-muted-foreground')}>
+            <div className={cn('flex items-center gap-2 min-w-0 pr-3 lowercase', short ? 'text-[10px] leading-none mt-0.5' : 'text-[11px]', isFull ? '' : 'text-muted-foreground')}>
               {meta.length > 0 && <span className="min-w-0 truncate">{meta.join(' · ')}</span>}
               {mediaCount > 0 && (
                 <span className="flex items-center gap-0.5 shrink-0"><Paperclip className="w-3 h-3" /> {mediaCount}</span>

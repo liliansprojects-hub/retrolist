@@ -1,10 +1,10 @@
 import React from 'react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { GripVertical } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import ItemRow from './ItemRow';
 
 // sorted, drag-to-reorder list of items. "custom" sort enables dragging by a
-// left grip handle; newest/oldest/a–z are read-only sorted views.
+// left ≡ handle; newest/oldest/a–z are read-only sorted views.
 export default function ItemsList({ items, sort, setSort, onDragEnd, folderType, folderId, onUpdate, onOpen, emptyText }) {
   const sorted = (() => {
     const arr = items.slice();
@@ -24,8 +24,15 @@ export default function ItemsList({ items, sort, setSort, onDragEnd, folderType,
                   {(prov) => (
                     <div ref={prov.innerRef} {...prov.draggableProps} className="flex items-stretch gap-0.5">
                       {sort === 'custom' && (
-                        <div {...prov.dragHandleProps} className="flex items-center justify-center w-3 text-muted-foreground cursor-grab">
-                          <GripVertical className="w-3 h-3" />
+                        // touch-action: none lets a finger drag the handle instead of scrolling the page (the app sets
+                        // pan-x pan-y on html/body, which otherwise wins)
+                        <div
+                          {...prov.dragHandleProps}
+                          style={{ touchAction: 'none' }}
+                          className="flex items-center justify-center w-8 shrink-0 text-muted-foreground cursor-grab active:cursor-grabbing select-none"
+                          aria-label="drag to reorder"
+                        >
+                          <Menu className="w-4 h-4" />
                         </div>
                       )}
                       <div className="flex-1 min-w-0">

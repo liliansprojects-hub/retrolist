@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { Trash2, Share2, FolderInput, Copy, ChevronLeft, Check, PanelLeft, PanelRight, Square, RectangleVertical } from 'lucide-react';
 import ColorPicker from './ColorPicker';
 import MediaUploader from './MediaUploader';
@@ -48,27 +48,8 @@ export default function ItemEditor({ item, folderType, folderId, atRoot = false,
 
   const draft = { text, subheading, ...extra, notes: notes, body: notes, color, url, media, done, kind, parentType: parent, customLabel: kind === 'custom' ? customLabel : undefined, customIcon: kind === 'custom' ? customIcon : undefined, style, itemHeight };
 
-  // this editor previously only wrote anything on an explicit "save" tap —
-  // fine when the user reliably reaches that button, but if the app gets
-  // backgrounded/closed offline before they do (very easy to do — switching
-  // apps, phone locking, the OS reclaiming a backgrounded tab), every edit
-  // was silently discarded, matching the exact bug reported. autosave every
-  // change (debounced) for existing items so nothing depends on the save
-  // button actually being pressed; brand-new items are untouched here since
-  // they don't exist in storage yet until the first real save anyway.
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const autosaveTimer = useRef(null);
-  const skipFirst = useRef(true);
-  useEffect(() => {
-    if (item.__isNew) return;
-    if (skipFirst.current) { skipFirst.current = false; return; }
-    clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = setTimeout(() => onSave(draftRef.current), 400);
-    return () => clearTimeout(autosaveTimer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, subheading, extra, kind, customLabel, customIcon, notes, color, url, media, done, style, itemHeight]);
-  useEffect(() => () => clearTimeout(autosaveTimer.current), []);
+  // nothing is written (and the editor never closes) until "save" is pressed — the old debounced autosave
+  // called onSave, which also closes the editor, so it popped shut ~0.4s after any change.
 
   // move/copy is deferred until "save" is pressed — the chosen target is held
   // here and applied after the draft is persisted, so the moved/copied version
@@ -81,10 +62,7 @@ export default function ItemEditor({ item, folderType, folderId, atRoot = false,
     }
     onClose();
   };
-  // NOTE: edits to an existing item now autosave as you type (see the
-  // effect above), so "cancel" only closes the screen — it no longer
-  // discards changes, since the whole point is that nothing should be lost
-  // by not pressing an explicit save button.
+  // back / tapping outside discards unsaved changes; only "save" persists them
   const cancel = () => { if (item.__isNew) onDelete(); else onClose(); };
 
   return (

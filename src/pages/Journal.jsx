@@ -640,7 +640,7 @@ function EntryEditor({ dateStr, entry, initialDraft, mapPlaces, onSave, onDelete
       <input
         value={subheading}
         onChange={(e) => setSubheading(e.target.value)}
-        placeholder="subheading"
+        placeholder="subheading... (shows in the preview)"
         className="w-full px-4 py-2.5 rounded-xl bg-muted text-sm outline-none focus:bg-background focus:ring-1 focus:ring-foreground selectable"
       />
       <textarea
