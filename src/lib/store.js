@@ -517,29 +517,6 @@ export const reorderChildFoldersByIndex = (parentId, from, to) => {
 };
 
 // ── color palette ──
-const ALL_COLORS = [
-  '#000000', '#1a1a1a', '#2d2d2d', '#404040', '#525252', '#737373', '#a3a3a3', '#d4d4d4', '#ffffff',
-  '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', '#10b981', '#14b8a6', '#06b6d4',
-  '#0ea5e9', '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#e11d48',
-  '#dc2626', '#ea580c', '#ca8a04', '#65a30d', '#16a34a', '#059669', '#0d9488', '#0891b2', '#0284c7',
-  '#2563eb', '#4f46e5', '#7c3aed', '#9333ea', '#c026d3', '#db2777', '#be185d', '#9f1239', '#7f1d1d',
-  '#78350f', '#365314', '#14532d', '#064e3b', '#115e59', '#155e75', '#1e3a8a', '#3730a3', '#581c87',
-  '#fce7f3', '#fbcfe8', '#f9a8d4', '#f472b6', '#ec4899', '#db2777', '#be185d', '#9d174d', '#831843',
-  '#ede9fe', '#ddd6fe', '#c4b5fd', '#a78bfa', '#8b5cf6', '#7c3aed', '#6d28d9', '#5b21b6', '#4c1d95',
-  '#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a',
-  '#fef3c7', '#fde68a', '#fcd34d', '#fbbf24', '#f59e0b', '#d97706', '#b45309', '#92400e', '#78350f',
-  '#d1fae5', '#a7f3d0', '#6ee7b7', '#34d399', '#10b981', '#059669', '#047857', '#065f46', '#064e3b',
-  '#cffafe', '#a5f3fc', '#67e8f9', '#22d3ee', '#06b6d4', '#0891b2', '#0e7490', '#155e75', '#164e63',
-  '#f3e8ff', '#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87',
-  '#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12',
-  '#fecaca', '#fca5a5', '#f87171', '#ef4444', '#dc2626', '#b91c1c', '#991b1b', '#7f1d1d', '#450a0a',
-  '#fafafa', '#f4f4f5', '#e4e4e7', '#d4d4d8', '#a1a1aa', '#71717a', '#52525b', '#3f3f46', '#27272a',
-  '#fdf4ff', '#fae8ff', '#f5d0fe', '#f0abfc', '#e879f9', '#d946ef', '#c026d3', '#a21caf', '#86198f',
-  '#ecfeff', '#cffafe', '#a5f3fc', '#67e8f9', '#22d3ee', '#06b6d4', '#0891b2', '#0e7490', '#155e75',
-  '#fff7ed', '#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412',
-  '#f0fdf4', '#dcfce7', '#bbf7d0', '#86efac', '#4ade80', '#22c55e', '#16a34a', '#15803d', '#166534',
-];
-
 // ── palette thinning ──
 // the full preset list has many near-identical shades. thinPalette keeps at most `perHue` clearly different
 // shades (spread from dark to light, never closer than a visible step) of each colour family, plus up to 3 greys.
@@ -576,7 +553,37 @@ export function thinPalette(list, perHue = 3) {
   });
   return out.map((x) => x.hex);
 }
-export const COLORS = thinPalette(ALL_COLORS, 3);
+// curated presets: one clearly different family per row of three (dark / mid / light), no overlapping families
+// (the old generated list put amber and yellow in separate buckets, so two near-identical yellows showed up)
+export const COLORS = [
+  '#000000', '#737373', '#ffffff',
+  '#7f1d1d', '#dc2626', '#fca5a5', // red
+  '#9a3412', '#f97316', '#fed7aa', // orange
+  '#a16207', '#eab308', '#fef08a', // yellow
+  '#5c3a21', '#8b5a2b', '#d2b48c', // brown
+  '#365314', '#65a30d', '#d9f99d', // lime
+  '#166534', '#22c55e', '#bbf7d0', // green
+  '#115e59', '#14b8a6', '#99f6e4', // teal
+  '#0e7490', '#0ea5e9', '#bae6fd', // sky
+  '#1e3a8a', '#2563eb', '#93c5fd', // blue
+  '#581c87', '#9333ea', '#d8b4fe', // purple
+  '#9d174d', '#ec4899', '#fbcfe8', // pink
+];
+
+// font colours: lots of different hues, only two purples. dark + light shades of each so something readable
+// exists in every mode (Settings drops whatever isn't readable on the current background)
+export const FONT_COLORS = [
+  '#000000', '#404040', '#a3a3a3', '#ffffff',
+  '#7f1d1d', '#b91c1c', '#f87171', '#fecaca', // red
+  '#9a3412', '#ea580c', '#fb923c', '#fed7aa', // orange
+  '#854d0e', '#a16207', '#eab308', '#fde047', // yellow
+  '#3b2314', '#6b4423', '#a0714f', '#d2b48c', // brown
+  '#9d174d', '#db2777', '#f472b6', '#fbcfe8', // pink
+  '#14532d', '#15803d', '#4ade80', '#bbf7d0', // green
+  '#115e59', '#0d9488', '#5eead4', // teal
+  '#1e3a8a', '#1d4ed8', '#60a5fa', '#bfdbfe', // blue
+  '#6b21a8', '#c084fc', // purple (just two)
+];
 
 // ── list type definitions ──
 export const LIST_TYPES = {

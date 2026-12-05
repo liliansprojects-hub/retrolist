@@ -12,10 +12,10 @@ import ColorPicker from '@/components/ColorPicker';
 import ImageUpload from '@/components/ImageUpload';
 import ShareDialog from '@/components/ShareDialog';
 import EmailSection from '@/components/EmailSection';
-import { getAllPhotos, getAllFiles, COLORS, thinPalette } from '@/lib/store';
+import { getAllPhotos, getAllFiles, COLORS, FONT_COLORS } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
-// settings palette = the (already thinned) presets: max 3 shades per colour, one grey plus black and white
+// settings palette = the curated presets (3 shades per colour family, no duplicates)
 const SETTINGS_COLORS = COLORS;
 
 const FONTS = [
@@ -33,6 +33,7 @@ export default function Settings() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [periodColorOpen, setPeriodColorOpen] = useState(false);
   const [fontColorOpen, setFontColorOpen] = useState(false);
+  const [accentOpen, setAccentOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [delStep, setDelStep] = useState(0);
   const [delPassword, setDelPassword] = useState('');
@@ -93,8 +94,7 @@ export default function Settings() {
 
   // font colours offered: readable on the current background (dark-ish on a light theme, light on an inverted /
   // dark one) and never the same as, or too close to, the accent
-  // (and thinned hard: at most 2 shades of any one colour)
-  const fontPalette = thinPalette(SETTINGS_COLORS.filter((c) => fontColourOk(c, accent, isDark, invert, 4.5)), 2);
+  const fontPalette = FONT_COLORS.filter((c) => fontColourOk(c, accent, isDark, invert, 4.5));
   const fontValid = (hex) => fontColourOk(hex, accent, isDark, invert, 3);
 
   const themeOptions = [
@@ -194,7 +194,24 @@ export default function Settings() {
             </div>
           </div>
 
-          <ColorPicker value={accent} onChange={changeAccent} label="accent colour" palette={SETTINGS_COLORS} />
+          {/* accent colour: collapsed like font colour, tap to expand the swatches */}
+          <div className="rounded-xl border border-border bg-muted/40 p-3">
+            <button
+              onClick={() => setAccentOpen((o) => !o)}
+              className="touch-44 w-full flex items-center gap-3 text-left"
+              aria-expanded={accentOpen}
+            >
+              <span className="text-sm font-semibold lowercase">accent colour</span>
+              <span className="w-6 h-6 rounded-full border-2 border-border shrink-0" style={{ backgroundColor: accent }} />
+              <span className="flex-1 min-w-0 truncate text-[11px] text-muted-foreground lowercase">{accent}</span>
+              <ChevronDown className={cn('w-4 h-4 text-muted-foreground shrink-0 transition-transform', accentOpen && 'rotate-180')} />
+            </button>
+            {accentOpen && (
+              <div className="mt-3">
+                <ColorPicker value={accent} onChange={changeAccent} label="pick an accent colour" palette={SETTINGS_COLORS} />
+              </div>
+            )}
+          </div>
           <button
             onClick={() => changeInvert(!invert)}
             className={cn(
