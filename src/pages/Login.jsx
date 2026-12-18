@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LogIn, User, Lock, Mail, Loader2 } from 'lucide-react';
 import AuthLayout from '@/components/AuthLayout';
-import { getAccountByUsername, isLoggedIn, pbkdf2, setLoggedIn, saveAccount } from '@/lib/localAuth';
+import { getAccountByUsername, isLoggedIn, pbkdf2, setLoggedIn, saveAccount, rememberPassword } from '@/lib/localAuth';
 import { accountLookupRemote, syncExchange, applySyncedRecords } from '@/lib/cloudSync';
 import { requestCode } from '@/lib/emailAuth';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
@@ -37,6 +37,7 @@ export default function Login() {
       if (local) {
         const hash = await pbkdf2(password, local.salt);
         if (hash !== local.hash) { setError('password incorrect'); return; }
+        rememberPassword(u, password); // device-only copy, so settings > my account can show it
         if (local.pending) {
           // registered with an email but never finished verifying it — this
           // account isn't real yet (see Register.jsx), so route back to
@@ -80,10 +81,11 @@ export default function Login() {
       if (em) {
         const sent = await requestCode('confirm', u, em);
         if (sent && sent.error) { setError(sent.error); return; }
-        navigate('/verify-email', { replace: true, state: { username: u, email: em, salt: lookup.salt, hash, isLocal: false } });
+        navigate('/verify-email', { replace: true, state: { username: u, email: em, salt: lookup.salt, hash, pw: password, isLocal: false } });
         return;
       }
-      saveAccount({ username: u, salt: lookup.salt, hash, email: em || '', email_confirmed: !em, updated_date: Date.now() });
+      const cloudAcc = getAccountByUsername(u) || {};
+      saveAccount({ ...cloudAcc, username: u, salt: lookup.salt, hash, pw: password, email: em || '', email_confirmed: !em, updated_date: Date.now() });
       setLoggedIn(u);
       refresh();
       navigate('/', { replace: true });

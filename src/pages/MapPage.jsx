@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import MapView from '@/components/MapView';
-import { Plus, Minus, Globe, Box, LocateFixed, X, FolderPlus, ChevronDown, ChevronRight, ChevronLeft, Trash2, MapPin, Link2, Pencil, MoreVertical, Crosshair } from 'lucide-react';
+import { Plus, Minus, Globe, Box, LocateFixed, X, FolderPlus, ChevronDown, ChevronRight, ChevronLeft, Trash2, MapPin, Link2, Pencil, MoreVertical, Crosshair, Search } from 'lucide-react';
 import {
   getMapFolders, saveMapFolders, addMapFolder, deleteMapFolder, updateMapFolder, addPlace, deletePlace, updatePlace,
 } from '@/lib/store';
@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 import { resolveCoords, parseManualCoords, geocode } from '@/lib/mapsResolve';
 import { primeUserBias, getUserBias } from '@/lib/userBias';
 import AddressPicker from '@/components/AddressPicker';
+import RoutePlanner from '@/components/RoutePlanner';
+import { fetchRoute, formatDistance, formatDuration } from '@/lib/routing';
 import { COUNTRIES, ccFor, codeForCc, emptyFields, addressText } from '@/lib/addressFormats';
 import { WifiOff } from 'lucide-react';
 
@@ -72,6 +74,12 @@ export default function MapPage() {
   const [pickFor, setPickFor] = useState(null); // { folderId, placeId, name }
   const mapWrapRef = useRef(null);
   const [mapSize, setMapSize] = useState({ w: 0, h: 0 });
+  // search across every saved pin
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  // temporary route between chosen pins (state only — gone on refresh)
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [route, setRoute] = useState(null); // { stops: [id], coords: [[lng,lat]], dashed, distance, duration, loading, note }
 
   const refresh = () => setFolders(getMapFolders());
 
@@ -125,6 +133,10 @@ export default function MapPage() {
     ? allPlaces
     : allPlaces.filter((p) => activeFolders.includes(p.folderId));
   const mappedPlaces = visiblePlaces.filter(hasCoords).map((p) => ({ ...p, lat: Number(p.lat), lng: Number(p.lng) }));
+  // while a route is showing, only its pins are on the map (whatever list filter is active)
+  const routePins = route
+    ? route.stops.map((id) => allPlaces.find((p) => p.id === id)).filter((p) => p && hasCoords(p)).map((p) => ({ ...p, lat: Number(p.lat), lng: Number(p.lng) }))
+    : null;
 
   // track the map's actual pixel size so the map can frame the pins
   // to fit the container, not a guess.
@@ -176,6 +188,8 @@ export default function MapPage() {
     firstLocationKey.current = location.key;
     setActiveFolders(null);
     setSelectedPin(null);
+    setRoute(null);
+    setSearchOpen(false);
     fitMode.current = 'world';
     setFilterSignal((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -211,12 +225,54 @@ export default function MapPage() {
     setFilterSignal((s) => s + 1);
   };
 
-  const showAll = () => { setActiveFolders(null); setSelectedPin(null); fitMode.current = 'world'; setFilterSignal((n) => n + 1); };
+  const showAll = () => { setActiveFolders(null); setSelectedPin(null); setRoute(null); fitMode.current = 'world'; setFilterSignal((n) => n + 1); };
 
   // zoom in / out one step; if a pin is selected, keep it centred while zooming
   const zoomBy = (d) => {
     const sel = selectedPin ? mappedPlaces.find((p) => p.id === selectedPin) : null;
     mapApi.current && mapApi.current.zoomBy(d, sel ? [sel.lat, sel.lng] : null);
+  };
+
+  // ── search every saved pin (name, subheading, address, notes or list name) ──
+  const searchWords = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const searchResults = searchWords.length
+    ? allPlaces.filter((p) => {
+        const hay = [p.name, p.subheading, p.address, p.notes, p.folderName].filter(Boolean).join(' ').toLowerCase();
+        return searchWords.every((w) => hay.includes(w));
+      }).slice(0, 30)
+    : [];
+  const closeSearch = () => { setSearchOpen(false); setQuery(''); };
+  const pickSearchResult = (p) => {
+    if (!hasCoords(p)) { setResolveInfo('that place isn’t plotted on the map yet'); setResolveResult('failed'); setTimeout(() => setResolveResult(null), 3000); return; }
+    // make sure the pin is visible (a list filter or an active route may be hiding it)
+    if (route) setRoute(null);
+    if (activeFolders !== null && !activeFolders.includes(p.folderId)) setActiveFolders(null);
+    closeSearch();
+    setFlyTarget({ lat: Number(p.lat), lng: Number(p.lng), placeId: p.id, ts: Date.now() });
+  };
+
+  // ── temporary route ──
+  const startRoute = async (stopIds, optimise) => {
+    const stops = stopIds
+      .map((id) => allPlaces.find((p) => p.id === id))
+      .filter((p) => p && hasCoords(p))
+      .map((p) => ({ id: p.id, lat: Number(p.lat), lng: Number(p.lng) }));
+    if (stops.length < 2) return;
+    setRouteOpen(false);
+    setSearchOpen(false);
+    setSelectedPin(null);
+    pendingFit.current = false;
+    const straight = (list) => list.map((s) => [s.lng, s.lat]);
+    // show the pins straight away with a dashed line, then swap in the real road route when it arrives
+    setRoute({ stops: stops.map((s) => s.id), coords: straight(stops), dashed: true, loading: true });
+    mapApi.current && mapApi.current.fit(stops.map((s) => [s.lat, s.lng]));
+    try {
+      const r = await fetchRoute(stops, { optimise });
+      setRoute({ stops: r.order, coords: r.coords, dashed: false, distance: r.distance, duration: r.duration });
+      mapApi.current && mapApi.current.fit(r.coords.filter((_, i) => i % 8 === 0).map(([ln, la]) => [la, ln]));
+    } catch {
+      setRoute({ stops: stops.map((s) => s.id), coords: straight(stops), dashed: true, note: 'couldn’t get road directions — showing straight lines' });
+    }
   };
 
   const handleAddFolder = () => {
@@ -390,7 +446,9 @@ export default function MapPage() {
           <MapView
             ref={mapApi}
             className="absolute inset-0"
-            places={mappedPlaces}
+            places={routePins || mappedPlaces}
+            route={route && route.coords.length > 1 ? { coords: route.coords, dashed: !!route.dashed } : null}
+            routeIds={route ? route.stops : []}
             selectedId={selectedPin}
             pickMode={!!pickFor}
             onSelect={(p) => setFlyTarget({ lat: p.lat, lng: p.lng, placeId: p.id, keepZoom: true, ts: Date.now() })}
@@ -428,6 +486,80 @@ export default function MapPage() {
             </button>
           ))}
         </div>
+        {/* top-left corner: search every pin, and plan a route between pins */}
+        {!pickFor && !searchOpen && (
+          <div className="absolute left-2 top-2 z-[5] flex gap-1.5">
+            <button
+              type="button"
+              aria-label="search pins"
+              onClick={() => setSearchOpen(true)}
+              className="w-9 h-9 rounded-full shadow-md border border-black/10 flex items-center justify-center active:scale-90 transition-transform bg-white/95 text-black"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="plan a route between pins"
+              onClick={() => setRouteOpen(true)}
+              className={cn('w-9 h-9 rounded-full shadow-md border border-black/10 flex items-center justify-center active:scale-90 transition-transform', route ? 'bg-black text-white' : 'bg-white/95 text-black')}
+            >
+              {/* two pins */}
+              <span className="relative block w-[18px] h-[18px]">
+                <MapPin className="absolute -left-0.5 -top-0.5 w-3.5 h-3.5" />
+                <MapPin className="absolute right-[-3px] bottom-[-3px] w-3.5 h-3.5" />
+              </span>
+            </button>
+          </div>
+        )}
+        {searchOpen && (
+          <div className="absolute left-2 right-14 top-2 z-[7]">
+            <div className="flex items-center gap-2 h-9 pl-3 pr-1 rounded-full bg-white shadow-md border border-black/10 text-black">
+              <Search className="w-4 h-4 shrink-0 text-black/50" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="search your pins"
+                className="flex-1 min-w-0 bg-transparent outline-none text-sm lowercase placeholder:text-black/40"
+              />
+              <button type="button" onClick={closeSearch} aria-label="close search" className="w-7 h-7 rounded-full flex items-center justify-center bg-black/5">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {searchWords.length > 0 && (
+              <div className="mt-1.5 max-h-44 overflow-y-auto no-scrollbar rounded-2xl bg-white shadow-lg border border-black/10 text-black">
+                {searchResults.length === 0 ? (
+                  <p className="px-3 py-3 text-xs lowercase text-black/50">no pins match</p>
+                ) : searchResults.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => pickSearchResult(p)}
+                    className="w-full text-left flex items-center gap-2 px-3 py-2 hover:bg-black/5 active:bg-black/5"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color || p.folderColor }} />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-xs font-semibold lowercase truncate">{p.name || 'unnamed place'}</span>
+                      <span className="block text-[10px] text-black/50 lowercase truncate">{p.folderName}{p.subheading ? ` · ${p.subheading}` : p.address ? ` · ${p.address}` : ''}</span>
+                    </span>
+                    {!hasCoords(p) && <span className="text-[10px] text-black/40 lowercase shrink-0">not plotted</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {/* route summary (bottom-left of the map) */}
+        {route && (
+          <div className="absolute left-2 bottom-2 z-[5] max-w-[70%] flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-black/85 text-white text-[11px] lowercase shadow-lg">
+            <span className="truncate">
+              {route.loading ? 'finding the fastest route…' : route.note ? route.note : `${formatDistance(route.distance)} · ${formatDuration(route.duration)} by road`}
+            </span>
+            <button type="button" onClick={() => { setRoute(null); fitMode.current = 'fit'; setFilterSignal((n) => n + 1); }} aria-label="clear route" className="w-6 h-6 shrink-0 rounded-full bg-white/15 flex items-center justify-center">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
         {pickFor && (
           <div className="absolute left-2 right-12 top-2 z-[6] flex items-center gap-2 px-3 py-2 rounded-2xl bg-black/85 text-white text-[11px] lowercase shadow-lg">
             <Crosshair className="w-3.5 h-3.5 shrink-0" />
@@ -450,6 +582,17 @@ export default function MapPage() {
       </div>
       {mappedPlaces.length === 0 && (
         <p className="text-xs text-muted-foreground/50 lowercase -mt-2 mb-4">add a place below with a google maps link — it'll appear on the map above once resolved</p>
+      )}
+
+      {routeOpen && (
+        <RoutePlanner
+          folders={folders}
+          initialStops={route ? route.stops : null}
+          hasRoute={!!route}
+          onStart={startRoute}
+          onClear={() => { setRoute(null); setRouteOpen(false); fitMode.current = 'fit'; setFilterSignal((n) => n + 1); }}
+          onClose={() => setRouteOpen(false)}
+        />
       )}
 
       {/* folders */}

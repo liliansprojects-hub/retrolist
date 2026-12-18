@@ -1,0 +1,113 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Pencil, ChevronRight, Check, X, Loader2, User, Lock } from 'lucide-react';
+import { getAccount } from '@/lib/localAuth';
+import { useLocalAuth } from '@/lib/LocalAuthContext';
+import { changeUsername, cooldownLeft, formatWait, validateUsername } from '@/lib/accountOps';
+
+// settings > my account: the username (editable, once every 7 days) and the password (hidden; tap in to see or
+// change it on its own page)
+export default function MyAccountSection() {
+  const navigate = useNavigate();
+  const { refresh } = useLocalAuth();
+  const [acc, setAcc] = useState(getAccount());
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    const h = () => setAcc(getAccount());
+    window.addEventListener('retrolist:account-changed', h);
+    window.addEventListener('retrolist:synced', h);
+    return () => { window.removeEventListener('retrolist:account-changed', h); window.removeEventListener('retrolist:synced', h); };
+  }, []);
+
+  if (!acc) return null;
+  const left = cooldownLeft(acc);
+  const preview = name.trim() ? validateUsername(name) : null;
+
+  const startEdit = () => { setErr(''); setDone(false); setName(acc.username); setEditing(true); };
+  const cancel = () => { setEditing(false); setErr(''); };
+  const save = async () => {
+    setErr('');
+    setBusy(true);
+    try {
+      const res = await changeUsername(name);
+      if (res.error) { setErr(res.error); return; }
+      setAcc(getAccount());
+      refresh();
+      setEditing(false);
+      setDone(true);
+    } catch (e) {
+      setErr('something went wrong — try again');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-border overflow-hidden">
+      {/* username */}
+      <div className="px-4 py-3.5">
+        <div className="flex items-center gap-3">
+          <User className="w-4 h-4 text-muted-foreground shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] text-muted-foreground lowercase">username</p>
+            {!editing && <p className="text-sm font-medium truncate">{acc.username}</p>}
+          </div>
+          {!editing && (
+            <button onClick={startEdit} disabled={left > 0} className="touch-44 w-8 h-8 rounded-full bg-muted flex items-center justify-center disabled:opacity-40" aria-label="edit username">
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        {!editing && left > 0 && (
+          <p className="mt-1.5 ml-7 text-[11px] text-muted-foreground lowercase">you can change it again in {formatWait(left)}</p>
+        )}
+        {!editing && done && left > 0 && (
+          <p className="mt-1 ml-7 text-[11px] text-muted-foreground lowercase flex items-center gap-1"><Check className="w-3 h-3" /> username updated</p>
+        )}
+        {editing && (
+          <div className="mt-2 ml-7 space-y-2">
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => { setName(e.target.value); setErr(''); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !busy) save(); if (e.key === 'Escape') cancel(); }}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={30}
+              className="w-full px-3 py-2.5 rounded-xl bg-background border border-border text-sm outline-none focus:border-foreground"
+              placeholder="new username"
+            />
+            <p className="text-[11px] text-muted-foreground lowercase leading-snug">
+              letters, numbers and symbols are all fine (no spaces). it has to be one nobody else is using, and you can only change it once every 7 days. your old username becomes free for someone else to take.
+            </p>
+            {(err || (preview && preview.error)) && <p className="text-[11px] text-destructive lowercase">{err || preview.error}</p>}
+            <div className="flex gap-2">
+              <button onClick={save} disabled={busy || !name.trim()} className="touch-44 flex-1 py-2.5 rounded-xl bg-foreground text-background text-xs font-medium lowercase disabled:opacity-50 flex items-center justify-center gap-1.5">
+                {busy ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> checking…</> : 'save'}
+              </button>
+              <button onClick={cancel} disabled={busy} className="touch-44 w-10 py-2.5 rounded-xl bg-muted flex items-center justify-center" aria-label="cancel">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="border-t border-border" />
+      {/* password: hidden here; the sub-page shows it and edits it */}
+      <button onClick={() => navigate('/settings/password')} className="touch-44 w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-muted">
+        <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] text-muted-foreground lowercase">password</p>
+          <p className="text-sm font-medium tracking-widest">••••••••</p>
+        </div>
+        <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+      </button>
+    </div>
+  );
+}

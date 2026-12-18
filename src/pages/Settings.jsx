@@ -12,6 +12,7 @@ import ColorPicker from '@/components/ColorPicker';
 import ImageUpload from '@/components/ImageUpload';
 import ShareDialog from '@/components/ShareDialog';
 import EmailSection from '@/components/EmailSection';
+import MyAccountSection from '@/components/MyAccountSection';
 import { getAllPhotos, getAllFiles, COLORS, FONT_COLORS } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -313,6 +314,12 @@ export default function Settings() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* my account: username + password */}
+      <section className="mb-6">
+        <h2 className="text-xs font-semibold text-muted-foreground uppercase mb-3">my account</h2>
+        <MyAccountSection />
       </section>
 
       {/* recovery email */}

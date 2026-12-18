@@ -17,7 +17,7 @@ export default function VerifyEmail() {
   const location = useLocation();
   const { refresh } = useLocalAuth();
   const state = location.state || {};
-  const { username, email, salt, hash, isLocal } = state;
+  const { username, email, salt, hash, pw, isLocal } = state;
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,7 +29,8 @@ export default function VerifyEmail() {
 
   const finishLogin = () => {
     if (!isLocal && salt && hash) {
-      saveAccount({ username, salt, hash, email, email_confirmed: true, updated_date: Date.now() });
+      const cloudAcc = getAccountByUsername(username) || {};
+      saveAccount({ ...cloudAcc, username, salt, hash, ...(pw ? { pw } : {}), email, email_confirmed: true, updated_date: Date.now() });
     } else {
       const acc = getAccountByUsername(username);
       // clear `pending` here — this is the moment the account actually

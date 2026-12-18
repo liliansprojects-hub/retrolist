@@ -73,7 +73,7 @@ export default function ForgotPassword() {
       const local = getAccountByUsername(u);
       if (!local) { setError('account no longer on this device'); setLoading(false); return; }
       const newHash = await pbkdf2(password, local.salt);
-      saveAccount({ ...local, hash: newHash, updated_date: Date.now() });
+      saveAccount({ ...local, hash: newHash, pw: password, updated_date: Date.now() });
       // best-effort push of the new hash to the cloud so other synced
       // devices pick it up next time they sync; reset itself never depends
       // on this succeeding.

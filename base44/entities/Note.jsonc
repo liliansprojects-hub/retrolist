@@ -21,6 +21,7 @@
         "profile",
         "account",
         "account_reset",
+        "renamed",
         "email_confirm"
       ],
       "default": "folder",

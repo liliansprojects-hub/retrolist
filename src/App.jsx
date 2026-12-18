@@ -21,6 +21,7 @@ import Journal from '@/pages/Journal';
 import Birthdays from '@/pages/Birthdays';
 import MapPage from '@/pages/MapPage';
 import Settings from '@/pages/Settings';
+import AccountPassword from '@/pages/AccountPassword';
 import MyFilesPage from '@/pages/MyFilesPage';
 import RecentlyDeleted from '@/pages/RecentlyDeleted';
 import Login from '@/pages/Login';
@@ -45,6 +46,7 @@ const AuthenticatedApp = () => {
           <Route path="/journal/birthdays" element={<Birthdays />} />
           <Route path="/map" element={<MapPage />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/password" element={<AccountPassword />} />
           <Route path="/my-files" element={<MyFilesPage />} />
           <Route path="/recently-deleted" element={<RecentlyDeleted />} />
         </Route>

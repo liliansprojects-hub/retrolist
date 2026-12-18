@@ -18,6 +18,17 @@ export default async function (req) {
     // resolve / create the account record
     let account = await findAccount(base44, username);
     if (!account) {
+      // this username may have been given up by a rename. a stale device that still pushes under the old name
+      // with the OLD password hash is told where its account went instead of re-creating the old username.
+      // (a different person registering the freed name has a different salt, hence a different hash, and is
+      // allowed through — adopting the name clears the marker.)
+      const markers = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'renamed' });
+      if (markers && markers[0]) {
+        if (markers[0].payload && markers[0].payload.hash === authHash) {
+          return Response.json({ error: 'renamed', renamedTo: markers[0].payload.to, changedAt: markers[0].payload.at }, { status: 409 });
+        }
+        await db.asServiceRole.entities.Note.deleteMany({ id: { $in: markers.map(function (r) { return r.id; }) } });
+      }
       // first push from a freshly-registered device: create the account from
       // the account record included in the pushed records.
       const acctRec = records.find(function (r) { return r && r.kind === 'account'; });
@@ -34,6 +45,7 @@ export default async function (req) {
           hash: acctRec.payload.hash,
           email: acctRec.payload.email || '',
           email_confirmed: !!acctRec.payload.email_confirmed,
+          username_changed_at: acctRec.payload.username_changed_at || 0,
         },
         local_updated_at: acctRec.local_updated_at || Date.now(),
         is_deleted: false,

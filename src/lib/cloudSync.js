@@ -8,7 +8,7 @@ import {
   getMapFolders, saveMapFolders, getPeriodData, savePeriod, getProfile, saveProfileRaw,
   getAlarms, saveAlarms, getDeletedLog, saveDeletedLog,
 } from './store';
-import { getAccount, saveAccount } from './localAuth';
+import { getAccount, saveAccount, getAccountByUsername, renameAccountLocal } from './localAuth';
 import { db } from './base44Client';
 
 let syncing = false;
@@ -38,6 +38,28 @@ export async function syncExchange(username, authHash, records) {
     const d = (e && e.response && e.response.data) || (e && e.data);
     if (d) return d;
     return { error: (e && e.message) || 'sync failed' };
+  }
+}
+
+export async function renameAccountRemote(username, authHash, newUsername) {
+  try {
+    const res = await db.functions.invoke('renameAccount', { username: username.trim().toLowerCase(), authHash, newUsername });
+    return (res && res.data) ? res.data : res;
+  } catch (e) {
+    const d = (e && e.response && e.response.data) || (e && e.data);
+    if (d) return d;
+    return { error: (e && e.message) || 'rename failed' };
+  }
+}
+
+export async function changePasswordRemote(username, authHash, newSalt, newHash) {
+  try {
+    const res = await db.functions.invoke('changePassword', { username: username.trim().toLowerCase(), authHash, newSalt, newHash });
+    return (res && res.data) ? res.data : res;
+  } catch (e) {
+    const d = (e && e.response && e.response.data) || (e && e.data);
+    if (d) return d;
+    return { error: (e && e.message) || 'password change failed' };
   }
 }
 
@@ -94,7 +116,7 @@ function collectLocalRecords() {
     records.push({
       local_id: '__account__:' + account.username,
       kind: 'account',
-      payload: { username: account.username, salt: account.salt, hash: account.hash, email: account.email || '', email_confirmed: !!account.email_confirmed },
+      payload: { username: account.username, salt: account.salt, hash: account.hash, email: account.email || '', email_confirmed: !!account.email_confirmed, username_changed_at: account.username_changed_at || 0 },
       local_updated_at: account.updated_date || Date.now(),
     });
   }
@@ -183,7 +205,9 @@ function applyRecordToLocal(kind, payload, isDeleted) {
     }
     case 'account': {
       if (!isDeleted && payload && payload.username) {
-        saveAccount({ username: payload.username, salt: payload.salt, hash: payload.hash, email: payload.email || '', email_confirmed: !!payload.email_confirmed, updated_date: payload.updated_date || Date.now() });
+        // keep this device's own fields (the readable password copy, the pending flag) — the cloud copy never has them
+        const existing = getAccountByUsername(payload.username) || {};
+        saveAccount({ ...existing, username: payload.username, salt: payload.salt, hash: payload.hash, email: payload.email || '', email_confirmed: !!payload.email_confirmed, username_changed_at: payload.username_changed_at || existing.username_changed_at || 0, updated_date: payload.updated_date || Date.now() });
       }
       break;
     }
@@ -205,6 +229,13 @@ export function applySyncedRecords(records) {
   if (changed && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('retrolist:synced'));
   }
+}
+
+// this device is still signed in under a username that was changed from another device: follow the account to
+// its new name (data keys, session) instead of treating it as signed out. the next sync then runs normally.
+function handleRenamed(account, data) {
+  try { renameAccountLocal(account.username, data.renamedTo, data.changedAt); } catch (e) { /* ignore */ }
+  return { status: 'error', error: 'account renamed' };
 }
 
 // ── main sync entry point ──
@@ -234,6 +265,7 @@ export async function syncNow() {
       });
     } catch (e) {
       const d = (e && e.response && e.response.data) || (e && e.data);
+      if (d && d.error === 'renamed' && d.renamedTo) return handleRenamed(account, d);
       if (d && (d.error === 'unauthorized' || d.error === 'account not found')) {
         return { status: 'unauthorized', error: d.error };
       }
@@ -242,6 +274,7 @@ export async function syncNow() {
 
     const data = (res && res.data) ? res.data : res;
     if (!data) return { status: 'error', error: 'no response' };
+    if (data.error === 'renamed' && data.renamedTo) return handleRenamed(account, data);
     if (data.error) {
       if (data.error === 'unauthorized' || data.error === 'account not found') {
         return { status: 'unauthorized', error: data.error };

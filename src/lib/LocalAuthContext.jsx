@@ -22,6 +22,12 @@ export function LocalAuthProvider({ children }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
+  // a username change (here, or picked up from the cloud by sync) re-reads the signed-in account
+  useEffect(() => {
+    window.addEventListener('retrolist:account-changed', refresh);
+    return () => window.removeEventListener('retrolist:account-changed', refresh);
+  }, [refresh]);
+
   const logout = useCallback(() => {
     clearSession();
     setUser(null);

@@ -137,8 +137,52 @@ export async function registerLocal(username, password, email, autoLogin = true)
   // email_confirmed always starts false when an email is given — it isn't
   // actually verified yet at this point, just supplied. it only becomes true
   // once verifyEmailRemote succeeds (see Register.jsx / VerifyEmail.jsx).
-  const account = { username: u, salt: salt, hash: hash, email: e, email_confirmed: false, updated_date: Date.now() };
+  // `pw` is a readable copy of the password kept ON THIS DEVICE ONLY (never synced) so settings > my account can
+  // show it again. the sync payload (cloudSync.collectLocalRecords) lists its fields explicitly and leaves it out.
+  const account = { username: u, salt: salt, hash: hash, pw: password, email: e, email_confirmed: false, updated_date: Date.now() };
   saveAccount(account);
   if (autoLogin) setLoggedIn(u);
   return account;
+}
+
+// remember the password typed at sign-in (device-only, see registerLocal) so it can be shown in settings
+export function rememberPassword(username, password) {
+  const acc = getAccountByUsername(username);
+  if (!acc || acc.pw === password) return;
+  saveAccount({ ...acc, pw: password });
+}
+
+// ── username change ──
+export const USERNAME_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+// move a signed-in account from one username to another on this device: its scoped data keys
+// (retrolist_<old>__*) become retrolist_<new>__*, the accounts map is re-keyed (the readable password and the
+// change time carry over) and the session follows. returns false if the old account isn't here (already moved).
+export function renameAccountLocal(oldU, newU, changedAt) {
+  const map = getAccounts();
+  const acc = map[oldU];
+  if (!acc || !newU || oldU === newU) return false;
+  const prefix = 'retrolist_' + oldU + '__';
+  // another account whose name starts with "<old>__" would also match the prefix; leave its keys alone
+  const others = Object.keys(map).filter(function (u) { return u !== oldU && u.indexOf(oldU + '__') === 0; });
+  const moves = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || k.indexOf(prefix) !== 0) continue;
+    if (others.some(function (u) { return k.indexOf('retrolist_' + u + '__') === 0; })) continue;
+    moves.push(k);
+  }
+  moves.forEach(function (k) {
+    const nk = 'retrolist_' + newU + '__' + k.slice(prefix.length);
+    try {
+      localStorage.setItem(nk, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    } catch (e) { console.error('rename move failed', e); }
+  });
+  delete map[oldU];
+  map[newU] = { ...acc, username: newU, username_changed_at: changedAt || Date.now(), updated_date: Date.now() };
+  writeRaw(ACCOUNTS_KEY, map);
+  try { if (localStorage.getItem(SESSION_KEY) === oldU) localStorage.setItem(SESSION_KEY, newU); } catch (e) {}
+  try { window.dispatchEvent(new CustomEvent('retrolist:account-changed')); } catch (e) {}
+  return true;
 }

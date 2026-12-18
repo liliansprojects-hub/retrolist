@@ -65,6 +65,9 @@ const CRITICAL_CSS = `
 .maplibregl-marker.rl-pin{position:absolute;top:0;left:0;cursor:pointer;width:${PIN_W}px;height:${PIN_H}px}
 .rl-pin-body{transform-origin:50% 100%;transition:transform .18s ease-out;filter:drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35))}
 .rl-pin.sel{z-index:5}
+.rl-pin.route{z-index:6}
+.rl-pin.route .rl-pin-body{transform:scale(1.14)}
+.rl-badge{position:absolute;top:-8px;right:-9px;min-width:17px;height:17px;padding:0 3px;box-sizing:border-box;border-radius:9px;background:#111827;color:#fff;border:2px solid #fff;font:700 10px/13px var(--font-body,system-ui),sans-serif;text-align:center;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .rl-label{display:none;position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:2px;font:700 11px/1.3 var(--font-body,system-ui),sans-serif;text-transform:lowercase;color:#202124;background:rgba(255,255,255,.92);padding:1px 6px;border-radius:6px;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 4px rgba(0,0,0,.25);pointer-events:none}
 .rl-labels-on .rl-label,.rl-pin.sel .rl-label{display:block}
 .rl-me{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
@@ -99,6 +102,23 @@ function tuneBuildings(map) {
       } catch { /* a layer that doesn't take these properties is left as it is */ }
     });
   } catch { /* style not ready */ }
+}
+
+// the temporary route line: a white casing under a coloured line (dashed when it is only straight segments
+// because road directions weren't available). (re)built whenever the route or the base style changes.
+function drawRoute(m, r) {
+  try {
+    ['rl-route-line', 'rl-route-casing'].forEach((id) => { if (m.getLayer(id)) m.removeLayer(id); });
+    if (m.getSource('rl-route')) m.removeSource('rl-route');
+    if (!r || !r.coords || r.coords.length < 2) return;
+    m.addSource('rl-route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.coords } } });
+    m.addLayer({ id: 'rl-route-casing', type: 'line', source: 'rl-route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': 0.95 } });
+    m.addLayer({
+      id: 'rl-route-line', type: 'line', source: 'rl-route',
+      layout: { 'line-cap': r.dashed ? 'butt' : 'round', 'line-join': 'round' },
+      paint: { 'line-color': r.color || '#2563eb', 'line-width': 5, ...(r.dashed ? { 'line-dasharray': [1.6, 1.4] } : {}) },
+    });
+  } catch { /* style not ready yet — redrawn once it is */ }
 }
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -142,7 +162,7 @@ function clusterOffsets(map, items) {
   return out;
 }
 
-const MapView = forwardRef(function MapView({ places = [], selectedId = null, onSelect, onMapClick, pickMode = false, className = '' }, ref) {
+const MapView = forwardRef(function MapView({ places = [], selectedId = null, onSelect, onMapClick, pickMode = false, route = null, routeIds = [], className = '' }, ref) {
   const boxRef = useRef(null);
   const mapRef = useRef(null);
   const readyRef = useRef(false);
@@ -152,6 +172,10 @@ const MapView = forwardRef(function MapView({ places = [], selectedId = null, on
   const meRef = useRef(null);
   const tiltRef = useRef(false);
   const cbRef = useRef({});
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const routeKey = route ? JSON.stringify([route.dashed ? 1 : 0, route.color || '', route.coords.length, route.coords[0], route.coords[route.coords.length - 1]]) : '';
+  const routeIdsKey = routeIds.join('|');
   const lastMarkerClick = useRef(0);
   const clusterRef = useRef(() => {});
   const rafRef = useRef(0);
@@ -268,6 +292,7 @@ const MapView = forwardRef(function MapView({ places = [], selectedId = null, on
       setStatus('ready');
       if (!usedFallback) tuneBuildings(map);
       readyRef.current = true;
+      drawRoute(map, routeRef.current);
       const q = queueRef.current; queueRef.current = [];
       q.forEach((fn) => fn(map));
     };
@@ -365,6 +390,22 @@ const MapView = forwardRef(function MapView({ places = [], selectedId = null, on
     });
     clusterRef.current();
   }, [placesKey]);
+
+  // numbered, slightly bigger pins for the stops of a planned route
+  useEffect(() => {
+    const order = new Map(routeIds.map((id, i) => [id, i + 1]));
+    markersRef.current.forEach((entry, id) => {
+      const n = order.get(id);
+      entry.el.classList.toggle('route', !!n);
+      let b = entry.el.querySelector('.rl-badge');
+      if (n) { if (!b) { b = el('span', 'rl-badge'); entry.el.appendChild(b); } b.textContent = String(n); }
+      else if (b) b.remove();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placesKey, routeIdsKey]);
+
+  // the route line itself
+  useEffect(() => { whenReady((m) => drawRoute(m, routeRef.current)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [routeKey]);
 
   // selected pin: enlarged, on top, with its info card
   useEffect(() => {
