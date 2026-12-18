@@ -272,7 +272,7 @@ export default function MapPage() {
       const first = at(r.order[0]), last = at(r.order[r.order.length - 1]);
       // road geometry starts / ends at the nearest road; add the pins' own spots so the line reaches them
       const coords = [[first.lng, first.lat], ...r.coords, [last.lng, last.lat]];
-      setRoute({ stops: r.order, coords, dashed: false, distance: r.distance, duration: r.duration });
+      setRoute({ stops: r.order, coords, dashed: false, distance: r.distance, duration: r.duration, approx: r.approx });
       mapApi.current && mapApi.current.fit(r.coords.filter((_, i) => i % 8 === 0).map(([ln, la]) => [la, ln]));
     } catch {
       setRoute({ stops: stops.map((s) => s.id), coords: straight(stops), dashed: true, note: 'couldn’t get road directions — showing straight lines' });
@@ -578,7 +578,7 @@ export default function MapPage() {
       {route && (
         <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 mb-4 -mt-1 rounded-full border border-border text-xs lowercase">
           <span className="flex-1 min-w-0 truncate font-semibold">
-            {route.loading ? 'finding route…' : route.note ? route.note : `${formatDistance(route.distance)} · ${formatDuration(route.duration)}`}
+            {route.loading ? 'finding route…' : route.note ? route.note : `${route.approx ? '~' : ''}${formatDistance(route.distance)} · ${route.approx ? '~' : ''}${formatDuration(route.duration)} walk`}
           </span>
           <button type="button" onClick={() => { setRoute(null); fitMode.current = 'fit'; setFilterSignal((n) => n + 1); }} aria-label="clear route" className="w-7 h-7 shrink-0 rounded-full bg-muted flex items-center justify-center">
             <X className="w-3.5 h-3.5" />
