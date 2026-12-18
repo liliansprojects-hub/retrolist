@@ -5,9 +5,21 @@ const PREFIX = 'retrolist_';
 
 // per-account data isolation: every data key is scoped by the logged-in username.
 // credentials + session stay global (managed in localAuth); only app data is scoped.
+// while set, every read/write is scoped to this username instead of the signed-in one (see runAsUser)
+let scopeOverride = null;
 function scopedKey(key) {
+  if (scopeOverride) return `${PREFIX}${scopeOverride}__${key}`;
   const acc = getAccount && getAccount();
   return acc ? `${PREFIX}${acc.username}__${key}` : `${PREFIX}${key}`;
+}
+
+// run fn with all store reads/writes aimed at `username`'s data, even when that account isn't the signed-in one yet.
+// sign-in on a new device downloads the account's data BEFORE the session exists; without this the download was
+// written to the un-scoped keys and the account looked empty once signed in.
+export function runAsUser(username, fn) {
+  const prev = scopeOverride;
+  scopeOverride = username ? String(username).trim().toLowerCase() : null;
+  try { return fn(); } finally { scopeOverride = prev; }
 }
 
 // one-time migration: assign pre-isolation (un-scoped) data to the first user who logs in

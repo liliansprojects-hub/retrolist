@@ -5,7 +5,7 @@
 import {
   getFolders, saveFolders, getJournal, saveJournal, getEvents, saveEvents,
   getMapFolders, saveMapFolders, getPeriodData, savePeriod, getProfile, saveProfileRaw,
-  getAlarms, saveAlarms, getDeletedLog, saveDeletedLog,
+  getAlarms, saveAlarms, getDeletedLog, saveDeletedLog, runAsUser,
 } from './store';
 import { getAccount, saveAccount, getAccountByUsername, renameAccountLocal } from './localAuth';
 import { callApi, API_URL } from './serverApi';
@@ -219,8 +219,11 @@ function localStamp(kind, id) {
   }
 }
 
-export function applySyncedRecords(records) {
+// `username`: the account the records belong to. pass it whenever it may not be the signed-in account yet
+// (sign-in on a new device), so the data is written to that account's own storage.
+export function applySyncedRecords(records, username) {
   if (!Array.isArray(records)) return;
+  if (username) { runAsUser(username, function () { applySyncedRecords(records); }); return; }
   let changed = false;
   for (const r of records) {
     if (!r || !r.kind) continue;
@@ -273,6 +276,13 @@ const cursorKey = (u) => 'retrolist_' + u + '__sync_cursor';
 const getCursor = (u) => { try { return localStorage.getItem(cursorKey(u)) || ''; } catch (e) { return ''; } };
 const setCursor = (u, c) => { try { if (c) localStorage.setItem(cursorKey(u), c); } catch (e) { /* ignore */ } };
 
+function localDataIsEmpty() {
+  try {
+    return !getFolders().length && !getJournal().length && !getEvents().length && !getAlarms().length &&
+      !getPeriodData().length && getMapFolders().every(function (f) { return !(f.places || []).length; });
+  } catch (e) { return false; }
+}
+
 export async function syncNow() {
   if (syncing) return { status: 'already_running' };
   if (typeof navigator !== 'undefined' && !navigator.onLine) return { status: 'offline' };
@@ -305,8 +315,10 @@ export async function syncNow() {
       pushedTotal += d.pushed || 0;
     }
 
-    // then pull everything this device hasn't seen yet, page by page
-    let cursor = getCursor(account.username);
+    // then pull everything this device hasn't seen yet, page by page. a device with no data at all starts from the
+    // beginning: its saved position can't be trusted (an earlier sign-in could have stored it without the data
+    // landing), and pulling everything for an empty account is cheap
+    let cursor = localDataIsEmpty() ? '' : getCursor(account.username);
     const pulled = [];
     for (let i = 0; i < 200; i++) {
       const d = await syncExchange(account.username, account.hash, [], { cursor });
@@ -345,7 +357,7 @@ export async function diagnoseCloud() {
   if (!out.online) return out;
   if (acc) {
     out.sync = await syncNow();
-    if (out.sync && out.sync.status === 'already_running') { await new Promise(function (r) { setTimeout(r, 2500); }); }
+    if (out.sync && out.sync.status === 'already_running') { await new Promise(function (r) { setTimeout(r, 2500); }); out.sync = await syncNow(); }
   }
   out.lookup = await accountLookupRemote(acc ? acc.username : 'retrolist-connection-check');
   return out;

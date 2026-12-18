@@ -5,6 +5,7 @@ import { getAccount, findLocalData } from '@/lib/localAuth';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
 import { changeUsername, cooldownLeft, formatWait, validateUsername } from '@/lib/accountOps';
 import { diagnoseCloud } from '@/lib/cloudSync';
+import { useSync } from '@/lib/SyncContext';
 
 // settings > my account: the username (editable, once every 7 days) and the password (hidden; tap in to see or
 // change it on its own page)
@@ -19,6 +20,10 @@ export default function MyAccountSection() {
   const [done, setDone] = useState(false);
   const [checking, setChecking] = useState(false);
   const [report, setReport] = useState(null);
+  const [backedUp, setBackedUp] = useState(false); // the last manual check found everything saved in the cloud
+  const { syncState } = useSync() || {};
+  // the background sync already knows: 'synced' = everything on this device is in the cloud. a failed manual check wins.
+  const saved = !report && (syncState === 'synced' || backedUp);
 
   useEffect(() => {
     const h = () => setAcc(getAccount());
@@ -34,18 +39,22 @@ export default function MyAccountSection() {
   const runCheck = async () => {
     setChecking(true);
     setReport(null);
+    setBackedUp(false);
     try {
       const r = await diagnoseCloud();
+      const uploaded = !!(r.sync && r.sync.status === 'ok');
+      const inCloud = !!(r.lookup && r.lookup.exists === true);
+      if (r.online && uploaded && inCloud) { setBackedUp(true); return; } // all good: the button itself says so
+      // something is wrong: say exactly what, plus where the data on this device lives
       const lines = [];
       if (!r.online) lines.push({ ok: false, text: 'you’re offline' });
       else {
         const sync = r.sync;
-        if (sync) lines.push(sync.status === 'ok' ? { ok: true, text: 'upload ok — your data is saved in the cloud' } : { ok: false, text: 'upload failed: ' + (sync.error || sync.status) });
+        if (sync) lines.push(sync.status === 'ok' ? { ok: true, text: 'upload ok' } : { ok: false, text: 'upload failed: ' + (sync.error || sync.status) });
         const l = r.lookup;
-        if (l && typeof l.exists === 'boolean') lines.push(l.exists ? { ok: true, text: 'your account is in the cloud, so other devices can sign in' } : { ok: false, text: 'the server answered, but your account is NOT in the cloud' });
+        if (l && typeof l.exists === 'boolean') lines.push(l.exists ? { ok: true, text: 'your account is in the cloud' } : { ok: false, text: 'the server answered, but your account is NOT in the cloud' });
         else lines.push({ ok: false, text: (l && l.error) || 'the account server didn’t answer' });
       }
-      // where the notes on this device actually live (helps when notes seem to have vanished)
       findLocalData().forEach((d) => lines.push({
         ok: true,
         text: (d.legacy ? 'old data without an account' : 'on this device: “' + d.username + '”' + (d.current ? ' (signed in now)' : d.hasAccount ? ' — sign in as this username to see it' : '')) + ' — ' + d.lists + ' lists, ' + d.entries + ' journal entries',
@@ -144,8 +153,9 @@ export default function MyAccountSection() {
       <div className="px-4 py-3.5">
         <button onClick={runCheck} disabled={checking} className="touch-44 w-full flex items-center gap-3 text-left disabled:opacity-60">
           <Cloud className="w-4 h-4 text-muted-foreground shrink-0" />
-          <span className="flex-1 text-sm font-medium lowercase">check cloud connection</span>
+          <span className="flex-1 text-sm font-medium lowercase">{checking ? 'checking…' : saved ? 'already backed up' : 'check cloud connection'}</span>
           {checking && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+          {!checking && saved && <Check className="w-4 h-4 text-muted-foreground" />}
         </button>
         {report && (
           <ul className="mt-2 ml-7 space-y-1">

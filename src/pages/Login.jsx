@@ -103,7 +103,7 @@ export default function Login() {
         setError(res && res.error === 'unauthorized' ? 'password incorrect' : ((res && res.error) || 'couldn’t reach the account server — try again'));
         return;
       }
-      if (res && Array.isArray(res.records)) applySyncedRecords(res.records);
+      if (res && Array.isArray(res.records)) applySyncedRecords(res.records, u); // into THIS account's storage (not signed in yet)
       if (res && res.next) rememberCursor(u, res.next);
       if (em) {
         const sent = await requestCode('confirm', u, em);
