@@ -68,3 +68,14 @@ silently pretending to succeed — so a missing config is loud, not a blank
   forgot→reset — happens in a single browser sitting anyway), so there's no
   server round trip to fail silently, and `verifyCode()` does a strict
   match + expiry check that has no "ambiguous success" path.
+
+
+## Password recovery from another device
+
+Resetting a password from a device that has never seen the account (or fixing the cloud copy of the password)
+needs the code to be created and emailed by the **server**, so only the inbox owner can finish the reset. That is
+`base44/functions/forgotPassword` + `resetPassword` (6-digit code, 15 minutes, 5 wrong guesses allowed).
+
+One-time setup: set the Base44 app secrets `GMAIL_USER` and `GMAIL_APP_PASSWORD` (a Gmail app password, see step 2
+above) and deploy the two functions. Until then the forgot-password page falls back to the older same-device
+flow (EmailJS) when the device has the account, and says so when it doesn't.

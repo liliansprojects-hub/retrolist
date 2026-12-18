@@ -78,8 +78,13 @@ export default function Register() {
         const acctBeforeSync = getAccountByUsername(u);
         if (acctBeforeSync) saveAccount({ ...acctBeforeSync, pending: true });
         setLoggedIn(u); // temp session so sync can push the account to the cloud
-        await syncNow();
+        const pushed = await syncNow();
         clearSession();
+        if (!pushed || pushed.status !== 'ok') {
+          // without this the account would only exist on this device and other devices would say "account not found"
+          setError('couldn’t save your account online — check your connection and try again (you can sign in with this username to continue)');
+          return;
+        }
         const sent = await requestCode('confirm', u, em);
         if (sent && sent.error) {
           setError(sent.error);
@@ -90,6 +95,8 @@ export default function Register() {
       }
       await registerLocal(u, password, email);
       refresh();
+      // push the new account to the cloud straight away so it can be signed into from other devices
+      syncNow().catch(() => {});
       navigate('/', { replace: true });
     } catch (err) {
       setError((err && err.message) || 'registration failed');

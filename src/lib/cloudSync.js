@@ -52,6 +52,34 @@ export async function renameAccountRemote(username, authHash, newUsername) {
   }
 }
 
+// password recovery from any device (server-side code, see base44/functions/forgotPassword). `unreachable` marks
+// "the function isn't deployed / can't be called" so the page can fall back to the same-device flow.
+export async function forgotPasswordRemote(username, email) {
+  try {
+    const res = await db.functions.invoke('forgotPassword', { username: username.trim().toLowerCase(), email: email.trim().toLowerCase() });
+    const d = (res && res.data) ? res.data : res;
+    if (d && (d.sent || d.error)) return d;
+    return { error: 'no response', unreachable: true };
+  } catch (e) {
+    const d = (e && e.response && e.response.data) || (e && e.data);
+    if (d && d.error) return d;
+    return { error: (e && e.message) || 'unreachable', unreachable: true };
+  }
+}
+
+export async function resetPasswordRemote(username, code, newSalt, newHash) {
+  try {
+    const res = await db.functions.invoke('resetPassword', { username: username.trim().toLowerCase(), code, newSalt, newHash });
+    const d = (res && res.data) ? res.data : res;
+    if (d && (d.ok || d.error)) return d;
+    return { error: 'no response', unreachable: true };
+  } catch (e) {
+    const d = (e && e.response && e.response.data) || (e && e.data);
+    if (d && d.error) return d;
+    return { error: (e && e.message) || 'unreachable', unreachable: true };
+  }
+}
+
 export async function changePasswordRemote(username, authHash, newSalt, newHash) {
   try {
     const res = await db.functions.invoke('changePassword', { username: username.trim().toLowerCase(), authHash, newSalt, newHash });
@@ -238,6 +266,22 @@ function handleRenamed(account, data) {
   return { status: 'error', error: 'account renamed' };
 }
 
+// split records into requests of roughly <= 600 KB (a single bigger record gets a request of its own)
+const MAX_CHUNK_BYTES = 600000;
+function chunkRecords(list) {
+  const chunks = [];
+  let cur = [];
+  let size = 0;
+  list.forEach(function (r) {
+    const n = JSON.stringify(r).length;
+    if (cur.length && size + n > MAX_CHUNK_BYTES) { chunks.push(cur); cur = []; size = 0; }
+    cur.push(r);
+    size += n;
+  });
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+
 // ── main sync entry point ──
 
 export async function syncNow() {
@@ -256,31 +300,49 @@ export async function syncNow() {
     });
     const push = records.concat(deletedEntries);
 
-    let res;
-    try {
-      res = await db.functions.invoke('syncExchange', {
-        username: account.username,
-        authHash: account.hash,
-        records: push,
-      });
-    } catch (e) {
-      const d = (e && e.response && e.response.data) || (e && e.data);
-      if (d && d.error === 'renamed' && d.renamedTo) return handleRenamed(account, d);
-      if (d && (d.error === 'unauthorized' || d.error === 'account not found')) {
-        return { status: 'unauthorized', error: d.error };
-      }
-      return { status: 'error', error: (d && d.error) || (e && e.message) || 'sync failed' };
-    }
+    // one request carrying every record (photos included) can be too big for the server to accept, and then the
+    // ACCOUNT itself never reaches the cloud — which is exactly what makes a second device say "account not found".
+    // so: first a tiny request with just the account record (this creates / verifies the cloud account), then the
+    // data in size-limited chunks, and only the last request pulls the merged set back down.
+    const acctRec = push.find(function (r) { return r.kind === 'account'; });
+    const others = push.filter(function (r) { return r.kind !== 'account'; });
+    const chunks = [];
+    if (acctRec) chunks.push([acctRec]);
+    chunkRecords(others).forEach(function (c) { chunks.push(c); });
+    if (!chunks.length) chunks.push([]);
 
-    const data = (res && res.data) ? res.data : res;
-    if (!data) return { status: 'error', error: 'no response' };
-    if (data.error === 'renamed' && data.renamedTo) return handleRenamed(account, data);
-    if (data.error) {
-      if (data.error === 'unauthorized' || data.error === 'account not found') {
-        return { status: 'unauthorized', error: data.error };
+    let data = null;
+    let pushedTotal = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      const last = i === chunks.length - 1;
+      let res;
+      try {
+        res = await db.functions.invoke('syncExchange', {
+          username: account.username,
+          authHash: account.hash,
+          records: chunks[i],
+          push_only: !last,
+        });
+      } catch (e) {
+        const d = (e && e.response && e.response.data) || (e && e.data);
+        if (d && d.error === 'renamed' && d.renamedTo) return handleRenamed(account, d);
+        if (d && (d.error === 'unauthorized' || d.error === 'account not found')) {
+          return { status: 'unauthorized', error: d.error };
+        }
+        return { status: 'error', error: (d && d.error) || (e && e.message) || 'sync failed' };
       }
-      return { status: 'error', error: data.error };
+      data = (res && res.data) ? res.data : res;
+      if (!data) return { status: 'error', error: 'no response' };
+      if (data.error === 'renamed' && data.renamedTo) return handleRenamed(account, data);
+      if (data.error) {
+        if (data.error === 'unauthorized' || data.error === 'account not found') {
+          return { status: 'unauthorized', error: data.error };
+        }
+        return { status: 'error', error: data.error };
+      }
+      pushedTotal += data.pushed || 0;
     }
+    data.pushed = pushedTotal;
 
     if (Array.isArray(data.records)) applySyncedRecords(data.records);
     saveDeletedLog([]); // deletions have been propagated to the cloud

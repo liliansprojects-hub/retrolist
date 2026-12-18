@@ -9,6 +9,7 @@ export default async function (req) {
     const username = (body && body.username ? body.username : '').toString().trim().toLowerCase();
     const authHash = (body && body.authHash ? body.authHash : '').toString();
     const records = Array.isArray(body && body.records) ? body.records : [];
+    const pushOnly = !!(body && body.push_only); // intermediate chunk: store the records, skip the pull
     if (!username || !authHash) {
       return Response.json({ error: 'username and authHash required' }, { status: 400 });
     }
@@ -22,12 +23,14 @@ export default async function (req) {
       // with the OLD password hash is told where its account went instead of re-creating the old username.
       // (a different person registering the freed name has a different salt, hence a different hash, and is
       // allowed through — adopting the name clears the marker.)
-      const markers = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'renamed' });
+      // (best effort: this lookup must never be able to stop a new account from being created)
+      let markers = [];
+      try { markers = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'renamed' }); } catch (e) { markers = []; }
       if (markers && markers[0]) {
         if (markers[0].payload && markers[0].payload.hash === authHash) {
           return Response.json({ error: 'renamed', renamedTo: markers[0].payload.to, changedAt: markers[0].payload.at }, { status: 409 });
         }
-        await db.asServiceRole.entities.Note.deleteMany({ id: { $in: markers.map(function (r) { return r.id; }) } });
+        try { await db.asServiceRole.entities.Note.deleteMany({ id: { $in: markers.map(function (r) { return r.id; }) } }); } catch (e) { /* ignore */ }
       }
       // first push from a freshly-registered device: create the account from
       // the account record included in the pushed records.
@@ -85,6 +88,8 @@ export default async function (req) {
         pushed++;
       }
     }
+
+    if (pushOnly) return Response.json({ status: 'ok', pushed: pushed });
 
     // pull the full merged set back
     const remote = await db.asServiceRole.entities.Note.filter({ username: username });

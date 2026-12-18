@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,8 @@ import { useLocalAuth } from '@/lib/LocalAuthContext';
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = location.state && location.state.notice;
   const { refresh } = useLocalAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -35,8 +37,29 @@ export default function Login() {
       // device already has this account → verify locally (works offline)
       const local = getAccountByUsername(u);
       if (local) {
-        const hash = await pbkdf2(password, local.salt);
-        if (hash !== local.hash) { setError('password incorrect'); return; }
+        let hash = await pbkdf2(password, local.salt);
+        if (hash !== local.hash) {
+          // the password may have been changed (or reset by email) on another device since this one last synced:
+          // ask the cloud, and if it accepts the typed password, adopt the new salt + hash here
+          let adopted = false;
+          if (navigator.onLine) {
+            try {
+              const lookup = await accountLookupRemote(u);
+              if (lookup && lookup.exists && lookup.salt) {
+                const cloudHash = await pbkdf2(password, lookup.salt);
+                const ok = await syncExchange(u, cloudHash, []);
+                if (ok && !ok.error) {
+                  saveAccount({ ...local, salt: lookup.salt, hash: cloudHash, updated_date: Date.now() });
+                  local.salt = lookup.salt;
+                  local.hash = cloudHash;
+                  hash = cloudHash;
+                  adopted = true;
+                }
+              }
+            } catch (e2) { /* fall through to 'password incorrect' */ }
+          }
+          if (!adopted) { setError('password incorrect'); return; }
+        }
         rememberPassword(u, password); // device-only copy, so settings > my account can show it
         if (local.pending) {
           // registered with an email but never finished verifying it — this
@@ -69,7 +92,10 @@ export default function Login() {
       }
       const lookup = await accountLookupRemote(u);
       if (lookup && lookup.error) { setError(lookup.error); return; }
-      if (!lookup || !lookup.exists) { setError('account not found'); return; }
+      if (!lookup || !lookup.exists) {
+        setError('no account with that username was found online — check the spelling. if you made it on another device, open the app there once while online so it can upload, then try again');
+        return;
+      }
 
       const hash = await pbkdf2(password, lookup.salt);
       const res = await syncExchange(u, hash, []);
@@ -118,6 +144,9 @@ export default function Login() {
         </div>
       }
     >
+      {notice && !error && (
+        <div className="mb-4 p-3 rounded-lg bg-muted text-sm lowercase">{notice}</div>
+      )}
       {error && (
         <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm lowercase">
           {error}
