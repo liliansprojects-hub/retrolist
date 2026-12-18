@@ -28,15 +28,15 @@ export default async function (req) {
       return Response.json({ error: 'email does not match this username' }, { status: 400 });
     }
 
-    const existing = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'account_reset' });
+    const existing = await base44.asServiceRole.entities.Note.filter({ username: username, kind: 'account_reset' });
     const last = existing.reduce(function (m, r) { return Math.max(m, (r.payload && r.payload.sent_at) || 0); }, 0);
     if (Date.now() - last < RESEND_MS) {
       return Response.json({ error: 'wait a minute before asking for another code' }, { status: 429 });
     }
 
     const code = makeCode();
-    for (const r of existing) { try { await db.asServiceRole.entities.Note.delete(r.id); } catch (e) {} }
-    await db.asServiceRole.entities.Note.create({
+    for (const r of existing) { try { await base44.asServiceRole.entities.Note.delete(r.id); } catch (e) {} }
+    await base44.asServiceRole.entities.Note.create({
       local_id: '__reset__:' + username,
       kind: 'account_reset',
       username: username,

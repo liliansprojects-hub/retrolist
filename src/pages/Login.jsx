@@ -48,7 +48,7 @@ export default function Login() {
               if (lookup && lookup.exists && lookup.salt) {
                 const cloudHash = await pbkdf2(password, lookup.salt);
                 const ok = await syncExchange(u, cloudHash, []);
-                if (ok && !ok.error) {
+                if (ok && !ok.error && ok.status === 'ok') {
                   saveAccount({ ...local, salt: lookup.salt, hash: cloudHash, updated_date: Date.now() });
                   local.salt = lookup.salt;
                   local.hash = cloudHash;
@@ -91,7 +91,7 @@ export default function Login() {
         return;
       }
       const lookup = await accountLookupRemote(u);
-      if (lookup && lookup.error) { setError(lookup.error); return; }
+      if (!lookup || lookup.error || typeof lookup.exists !== 'boolean') { setError((lookup && lookup.error) || 'couldn’t reach the account server — try again'); return; }
       if (!lookup || !lookup.exists) {
         setError('no account with that username was found online — check the spelling. if you made it on another device, open the app there once while online so it can upload, then try again');
         return;
@@ -99,8 +99,8 @@ export default function Login() {
 
       const hash = await pbkdf2(password, lookup.salt);
       const res = await syncExchange(u, hash, []);
-      if (res && res.error) {
-        setError(res.error === 'unauthorized' ? 'password incorrect' : res.error);
+      if (!res || res.error || res.status !== 'ok') {
+        setError(res && res.error === 'unauthorized' ? 'password incorrect' : ((res && res.error) || 'couldn’t reach the account server — try again'));
         return;
       }
       if (res && Array.isArray(res.records)) applySyncedRecords(res.records);

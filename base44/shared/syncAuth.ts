@@ -4,7 +4,7 @@
 // passed in by each function — no global stub.
 
 export async function findAccount(base44, username) {
-  const records = await db.asServiceRole.entities.Note.filter({
+  const records = await base44.asServiceRole.entities.Note.filter({
     username: username,
     kind: 'account',
   });

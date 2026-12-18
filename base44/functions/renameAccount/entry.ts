@@ -35,17 +35,17 @@ export default async function (req) {
     if (taken) return Response.json({ error: 'username taken' }, { status: 409 });
 
     // the new name is being adopted: drop any 'renamed' marker that was left under it
-    const oldMarkers = await db.asServiceRole.entities.Note.filter({ username: newName, kind: 'renamed' });
+    const oldMarkers = await base44.asServiceRole.entities.Note.filter({ username: newName, kind: 'renamed' });
     if (oldMarkers && oldMarkers.length) {
-      await db.asServiceRole.entities.Note.deleteMany({ id: { $in: oldMarkers.map(function (r) { return r.id; }) } });
+      await base44.asServiceRole.entities.Note.deleteMany({ id: { $in: oldMarkers.map(function (r) { return r.id; }) } });
     }
 
     // move the account record first (this is what claims the new name), then everything else
-    const all = await db.asServiceRole.entities.Note.filter({ username: oldName });
+    const all = await base44.asServiceRole.entities.Note.filter({ username: oldName });
     const acct = all.filter(function (r) { return r.kind === 'account'; });
     const rest = all.filter(function (r) { return r.kind !== 'account'; });
     for (const r of acct) {
-      await db.asServiceRole.entities.Note.update(r.id, {
+      await base44.asServiceRole.entities.Note.update(r.id, {
         username: newName,
         local_id: '__account__:' + newName,
         payload: Object.assign({}, r.payload, { username: newName, username_changed_at: now }),
@@ -53,10 +53,10 @@ export default async function (req) {
       });
     }
     for (const r of rest) {
-      await db.asServiceRole.entities.Note.update(r.id, { username: newName });
+      await base44.asServiceRole.entities.Note.update(r.id, { username: newName });
     }
 
-    await db.asServiceRole.entities.Note.create({
+    await base44.asServiceRole.entities.Note.create({
       local_id: '__renamed__:' + oldName,
       kind: 'renamed',
       username: oldName,

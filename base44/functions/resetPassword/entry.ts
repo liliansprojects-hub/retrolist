@@ -21,23 +21,23 @@ export default async function (req) {
     const account = await findAccount(base44, username);
     if (!account || !account.payload) return Response.json({ error: 'invalid or expired code' }, { status: 400 });
 
-    const resets = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'account_reset' });
+    const resets = await base44.asServiceRole.entities.Note.filter({ username: username, kind: 'account_reset' });
     const reset = resets.find(function (r) { return r.payload && !r.payload.used && r.payload.expires > Date.now(); });
     if (!reset) return Response.json({ error: 'invalid or expired code' }, { status: 400 });
 
     const attempts = reset.payload.attempts || 0;
     if (attempts >= MAX_ATTEMPTS) return Response.json({ error: 'too many wrong codes — ask for a new one' }, { status: 429 });
     if (reset.payload.code !== code) {
-      await db.asServiceRole.entities.Note.update(reset.id, { payload: Object.assign({}, reset.payload, { attempts: attempts + 1 }) });
+      await base44.asServiceRole.entities.Note.update(reset.id, { payload: Object.assign({}, reset.payload, { attempts: attempts + 1 }) });
       return Response.json({ error: 'incorrect code' }, { status: 400 });
     }
 
     const now = Date.now();
-    await db.asServiceRole.entities.Note.update(account.id, {
+    await base44.asServiceRole.entities.Note.update(account.id, {
       payload: Object.assign({}, account.payload, { salt: newSalt, hash: newHash, password_changed_at: now }),
       local_updated_at: now,
     });
-    await db.asServiceRole.entities.Note.update(reset.id, { payload: Object.assign({}, reset.payload, { used: true }) });
+    await base44.asServiceRole.entities.Note.update(reset.id, { payload: Object.assign({}, reset.payload, { used: true }) });
     return Response.json({ ok: true });
   } catch (e) {
     return Response.json({ error: (e && e.message) || 'reset failed' }, { status: 500 });

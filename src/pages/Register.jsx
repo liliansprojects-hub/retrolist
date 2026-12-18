@@ -38,7 +38,7 @@ export default function Register() {
     const t = setTimeout(async () => {
       try {
         const lookup = await accountLookupRemote(u);
-        setUsernameAvailable(lookup && lookup.exists ? false : true);
+        setUsernameAvailable(lookup && typeof lookup.exists === 'boolean' ? !lookup.exists : null); // unknown if the server didn’t answer clearly
       } catch {
         setUsernameAvailable(null);
       } finally {

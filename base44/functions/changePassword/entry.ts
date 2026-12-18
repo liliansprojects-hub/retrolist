@@ -18,7 +18,7 @@ export default async function (req) {
     if (!v.ok) return Response.json({ error: v.reason === 'no_account' ? 'account not found' : 'unauthorized' }, { status: v.reason === 'no_account' ? 404 : 401 });
 
     const now = Date.now();
-    await db.asServiceRole.entities.Note.update(v.account.id, {
+    await base44.asServiceRole.entities.Note.update(v.account.id, {
       payload: Object.assign({}, v.account.payload, { salt: newSalt, hash: newHash, password_changed_at: now }),
       local_updated_at: now,
     });

@@ -43,7 +43,7 @@ export async function checkUsernameFree(name) {
   if (getAccountByUsername(name)) return { free: false };
   if (!navigator.onLine) return { error: 'connect to the internet to check that the username is free' };
   const lookup = await accountLookupRemote(name);
-  if (lookup && lookup.error) return { error: 'couldn’t check the username right now — try again in a moment' };
+  if (!lookup || lookup.error || typeof lookup.exists !== 'boolean') return { error: 'couldn’t check the username online right now — ' + ((lookup && lookup.error) || 'the account server didn’t answer') };
   return { free: !(lookup && lookup.exists) };
 }
 
@@ -65,7 +65,7 @@ export async function changeUsername(raw) {
   let res = await call();
   // an account that was never pushed to the cloud yet: push it, then try again
   if (res && res.error === 'account not found') { await syncNow(); res = await call(); }
-  if (!res || res.error) {
+  if (!res || res.error || res.status !== 'ok') {
     const e = res && res.error;
     if (e === 'username taken') return { error: 'that username is taken' };
     if (e === 'cooldown') return { error: 'you can change your username again in ' + formatWait(Math.max(0, (res.retryAt || 0) - Date.now())) };
@@ -91,7 +91,7 @@ export async function changePassword(newPw, confirmPw) {
   const call = () => changePasswordRemote(acc.username, acc.hash, salt, hash);
   let res = await call();
   if (res && res.error === 'account not found') { await syncNow(); res = await call(); }
-  if (!res || res.error) {
+  if (!res || res.error || res.status !== 'ok') {
     if (res && res.error === 'unauthorized') return { error: 'couldn’t verify this device with the cloud — sign out and back in, then try again' };
     return { error: 'couldn’t change the password right now — check your connection and try again' };
   }

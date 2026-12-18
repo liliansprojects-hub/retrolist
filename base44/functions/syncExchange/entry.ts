@@ -25,12 +25,12 @@ export default async function (req) {
       // allowed through — adopting the name clears the marker.)
       // (best effort: this lookup must never be able to stop a new account from being created)
       let markers = [];
-      try { markers = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'renamed' }); } catch (e) { markers = []; }
+      try { markers = await base44.asServiceRole.entities.Note.filter({ username: username, kind: 'renamed' }); } catch (e) { markers = []; }
       if (markers && markers[0]) {
         if (markers[0].payload && markers[0].payload.hash === authHash) {
           return Response.json({ error: 'renamed', renamedTo: markers[0].payload.to, changedAt: markers[0].payload.at }, { status: 409 });
         }
-        try { await db.asServiceRole.entities.Note.deleteMany({ id: { $in: markers.map(function (r) { return r.id; }) } }); } catch (e) { /* ignore */ }
+        try { await base44.asServiceRole.entities.Note.deleteMany({ id: { $in: markers.map(function (r) { return r.id; }) } }); } catch (e) { /* ignore */ }
       }
       // first push from a freshly-registered device: create the account from
       // the account record included in the pushed records.
@@ -38,7 +38,7 @@ export default async function (req) {
       if (!acctRec || !acctRec.payload || acctRec.payload.hash !== authHash) {
         return Response.json({ error: 'account not found' }, { status: 404 });
       }
-      account = await db.asServiceRole.entities.Note.create({
+      account = await base44.asServiceRole.entities.Note.create({
         local_id: '__account__:' + username,
         kind: 'account',
         username: username,
@@ -60,7 +60,7 @@ export default async function (req) {
     }
 
     // index existing cloud records for this username
-    const cloudAll = await db.asServiceRole.entities.Note.filter({ username: username });
+    const cloudAll = await base44.asServiceRole.entities.Note.filter({ username: username });
     const cloudMap = new Map();
     cloudAll.forEach(function (r) { cloudMap.set(r.local_id, r); });
 
@@ -70,7 +70,7 @@ export default async function (req) {
       const existing = cloudMap.get(rec.local_id);
       const ts = rec.local_updated_at || 0;
       if (!existing) {
-        await db.asServiceRole.entities.Note.create({
+        await base44.asServiceRole.entities.Note.create({
           local_id: rec.local_id,
           kind: rec.kind,
           username: username,
@@ -80,7 +80,7 @@ export default async function (req) {
         });
         pushed++;
       } else if (ts > (existing.local_updated_at || 0)) {
-        await db.asServiceRole.entities.Note.update(existing.id, {
+        await base44.asServiceRole.entities.Note.update(existing.id, {
           payload: rec.payload,
           local_updated_at: ts,
           is_deleted: !!rec.is_deleted,
@@ -92,7 +92,7 @@ export default async function (req) {
     if (pushOnly) return Response.json({ status: 'ok', pushed: pushed });
 
     // pull the full merged set back
-    const remote = await db.asServiceRole.entities.Note.filter({ username: username });
+    const remote = await base44.asServiceRole.entities.Note.filter({ username: username });
     const out = remote.map(function (r) {
       return {
         local_id: r.local_id,

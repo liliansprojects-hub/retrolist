@@ -24,9 +24,9 @@ export default async function (req) {
     const code = String(Math.floor(1000 + Math.random() * 9000));
     const expires = Date.now() + 15 * 60 * 1000;
 
-    const existing = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'email_confirm' });
-    for (const r of existing) { try { await db.asServiceRole.entities.Note.delete(r.id); } catch (e) {} }
-    await db.asServiceRole.entities.Note.create({
+    const existing = await base44.asServiceRole.entities.Note.filter({ username: username, kind: 'email_confirm' });
+    for (const r of existing) { try { await base44.asServiceRole.entities.Note.delete(r.id); } catch (e) {} }
+    await base44.asServiceRole.entities.Note.create({
       local_id: '__emailconfirm__:' + username,
       kind: 'email_confirm',
       username: username,

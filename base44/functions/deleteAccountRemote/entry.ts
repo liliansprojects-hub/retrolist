@@ -16,9 +16,9 @@ export default async function (req) {
     const v = await verifyAccount(base44, username, authHash);
     if (!v.ok) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
-    const all = await db.asServiceRole.entities.Note.filter({ username: username });
+    const all = await base44.asServiceRole.entities.Note.filter({ username: username });
     if (all && all.length) {
-      await db.asServiceRole.entities.Note.deleteMany({
+      await base44.asServiceRole.entities.Note.deleteMany({
         id: { $in: all.map(function (r) { return r.id; }) },
       });
     }

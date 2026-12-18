@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Pencil, ChevronRight, Check, X, Loader2, User, Lock } from 'lucide-react';
+import { Pencil, ChevronRight, Check, X, Loader2, User, Lock, Cloud } from 'lucide-react';
 import { getAccount } from '@/lib/localAuth';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
 import { changeUsername, cooldownLeft, formatWait, validateUsername } from '@/lib/accountOps';
+import { diagnoseCloud } from '@/lib/cloudSync';
 
 // settings > my account: the username (editable, once every 7 days) and the password (hidden; tap in to see or
 // change it on its own page)
@@ -16,6 +17,8 @@ export default function MyAccountSection() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [report, setReport] = useState(null);
 
   useEffect(() => {
     const h = () => setAcc(getAccount());
@@ -27,6 +30,28 @@ export default function MyAccountSection() {
   if (!acc) return null;
   const left = cooldownLeft(acc);
   const preview = name.trim() ? validateUsername(name) : null;
+
+  const runCheck = async () => {
+    setChecking(true);
+    setReport(null);
+    try {
+      const r = await diagnoseCloud();
+      const lines = [];
+      if (!r.online) lines.push({ ok: false, text: 'you’re offline' });
+      else {
+        const sync = r.sync;
+        if (sync) lines.push(sync.status === 'ok' ? { ok: true, text: 'upload ok — your data is saved in the cloud' } : { ok: false, text: 'upload failed: ' + (sync.error || sync.status) });
+        const l = r.lookup;
+        if (l && typeof l.exists === 'boolean') lines.push(l.exists ? { ok: true, text: 'your account is in the cloud, so other devices can sign in' } : { ok: false, text: 'the server answered, but your account is NOT in the cloud' });
+        else lines.push({ ok: false, text: (l && l.error) || 'the account server didn’t answer' });
+      }
+      setReport(lines);
+    } catch (e) {
+      setReport([{ ok: false, text: (e && e.message) || 'check failed' }]);
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const startEdit = () => { setErr(''); setDone(false); setName(acc.username); setEditing(true); };
   const cancel = () => { setEditing(false); setErr(''); };
@@ -108,6 +133,22 @@ export default function MyAccountSection() {
         </div>
         <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
       </button>
+      <div className="border-t border-border" />
+      {/* is this account actually in the cloud? (needed to sign in on other devices) */}
+      <div className="px-4 py-3.5">
+        <button onClick={runCheck} disabled={checking} className="touch-44 w-full flex items-center gap-3 text-left disabled:opacity-60">
+          <Cloud className="w-4 h-4 text-muted-foreground shrink-0" />
+          <span className="flex-1 text-sm font-medium lowercase">check cloud connection</span>
+          {checking && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+        </button>
+        {report && (
+          <ul className="mt-2 ml-7 space-y-1">
+            {report.map((l, i) => (
+              <li key={i} className={'text-[11px] leading-snug break-words ' + (l.ok ? 'text-muted-foreground' : 'text-destructive')}>{l.ok ? '✓ ' : '✗ '}{l.text}</li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

@@ -15,17 +15,38 @@ let syncing = false;
 
 // ── backend function wrappers (axios throws on non-2xx → normalise to {error}) ──
 
+const short = (x) => { try { return JSON.stringify(x).slice(0, 160); } catch (e) { return String(x).slice(0, 160); } };
+
+// what went wrong calling a backend function, in words. `unreachable` = no proper answer at all (function not
+// deployed, wrong app id, network, blocked...). callers must NEVER read that as "account doesn't exist".
+function callFailure(name, e) {
+  const status = e && e.response && e.response.status;
+  const data = e && e.response && e.response.data;
+  return {
+    error: 'couldn’t reach the account server (' + name + (status ? ', error ' + status : '') + ')' + (data && !data.error ? ': ' + short(data) : (e && e.message ? ': ' + e.message : '')),
+    unreachable: true,
+    status: status || 0,
+  };
+}
+const unexpectedReply = (name, d) => ({ error: 'the account server sent an unexpected reply (' + name + '): ' + short(d), unreachable: true });
+
+// -> { exists: true|false, salt } or { error, unreachable? }. only a clear true/false from the server counts.
 export async function accountLookupRemote(username) {
   try {
     const res = await db.functions.invoke('accountLookup', { username: username.trim().toLowerCase() });
-    return (res && res.data) ? res.data : res;
+    const d = (res && res.data !== undefined) ? res.data : res;
+    if (d && typeof d.exists === 'boolean') return d;
+    if (d && d.error) return d;
+    return unexpectedReply('accountLookup', d);
   } catch (e) {
-    const d = (e && e.response && e.response.data) || (e && e.data);
-    if (d) return d;
-    return { error: (e && e.message) || 'lookup failed' };
+    const d = e && e.response && e.response.data;
+    if (d && typeof d.exists === 'boolean') return d;
+    if (d && typeof d.error === 'string') return d;
+    return callFailure('accountLookup', e);
   }
 }
 
+// -> { status: 'ok', records, pushed } or { error }. anything else is an error, not a success.
 export async function syncExchange(username, authHash, records) {
   try {
     const res = await db.functions.invoke('syncExchange', {
@@ -33,11 +54,13 @@ export async function syncExchange(username, authHash, records) {
       authHash,
       records,
     });
-    return (res && res.data) ? res.data : res;
+    const d = (res && res.data !== undefined) ? res.data : res;
+    if (d && (d.status === 'ok' || d.error)) return d;
+    return unexpectedReply('syncExchange', d);
   } catch (e) {
-    const d = (e && e.response && e.response.data) || (e && e.data);
-    if (d) return d;
-    return { error: (e && e.message) || 'sync failed' };
+    const d = e && e.response && e.response.data;
+    if (d && typeof d.error === 'string') return d;
+    return callFailure('syncExchange', e);
   }
 }
 
@@ -329,9 +352,9 @@ export async function syncNow() {
         if (d && (d.error === 'unauthorized' || d.error === 'account not found')) {
           return { status: 'unauthorized', error: d.error };
         }
-        return { status: 'error', error: (d && d.error) || (e && e.message) || 'sync failed' };
+        return { status: 'error', error: (d && d.error) || callFailure('syncExchange', e).error };
       }
-      data = (res && res.data) ? res.data : res;
+      data = (res && res.data !== undefined) ? res.data : res;
       if (!data) return { status: 'error', error: 'no response' };
       if (data.error === 'renamed' && data.renamedTo) return handleRenamed(account, data);
       if (data.error) {
@@ -340,6 +363,7 @@ export async function syncNow() {
         }
         return { status: 'error', error: data.error };
       }
+      if (data.status !== 'ok') return { status: 'error', error: 'the account server sent an unexpected reply: ' + short(data) };
       pushedTotal += data.pushed || 0;
     }
     data.pushed = pushedTotal;
@@ -352,4 +376,18 @@ export async function syncNow() {
   } finally {
     syncing = false;
   }
+}
+
+// "check cloud connection" in settings: uploads now, then asks the server whether this account exists, and says
+// exactly what came back so a failure is visible instead of silent.
+export async function diagnoseCloud() {
+  const acc = getAccount();
+  const out = { online: typeof navigator === 'undefined' ? true : navigator.onLine, signedIn: !!acc };
+  if (!out.online) return out;
+  if (acc) {
+    out.sync = await syncNow();
+    if (out.sync && out.sync.status === 'already_running') { await new Promise(function (r) { setTimeout(r, 2500); }); }
+  }
+  out.lookup = await accountLookupRemote(acc ? acc.username : 'retrolist-connection-check');
+  return out;
 }

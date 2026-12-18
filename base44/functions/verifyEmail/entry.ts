@@ -20,17 +20,17 @@ export default async function (req) {
     const account = await findAccount(base44, username);
     if (!account || !account.payload) return Response.json({ error: 'account not found' }, { status: 404 });
 
-    const records = await db.asServiceRole.entities.Note.filter({ username: username, kind: 'email_confirm' });
+    const records = await base44.asServiceRole.entities.Note.filter({ username: username, kind: 'email_confirm' });
     const rec = records.find(function (r) {
       return r.payload && r.payload.email === email && r.payload.code === code && r.payload.expires > Date.now();
     });
     if (!rec) return Response.json({ error: 'invalid or expired code' }, { status: 400 });
 
-    await db.asServiceRole.entities.Note.update(account.id, {
+    await base44.asServiceRole.entities.Note.update(account.id, {
       payload: { ...account.payload, email: email, email_confirmed: true },
       local_updated_at: Date.now(),
     });
-    await db.asServiceRole.entities.Note.delete(rec.id);
+    await base44.asServiceRole.entities.Note.delete(rec.id);
     return Response.json({ ok: true });
   } catch (e) {
     return Response.json({ error: (e && e.message) || 'verification failed' }, { status: 500 });
