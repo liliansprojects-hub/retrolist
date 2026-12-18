@@ -268,7 +268,11 @@ export default function MapPage() {
     mapApi.current && mapApi.current.fit(stops.map((s) => [s.lat, s.lng]));
     try {
       const r = await fetchRoute(stops, { optimise });
-      setRoute({ stops: r.order, coords: r.coords, dashed: false, distance: r.distance, duration: r.duration });
+      const at = (id) => stops.find((x) => x.id === id);
+      const first = at(r.order[0]), last = at(r.order[r.order.length - 1]);
+      // road geometry starts / ends at the nearest road; add the pins' own spots so the line reaches them
+      const coords = [[first.lng, first.lat], ...r.coords, [last.lng, last.lat]];
+      setRoute({ stops: r.order, coords, dashed: false, distance: r.distance, duration: r.duration });
       mapApi.current && mapApi.current.fit(r.coords.filter((_, i) => i % 8 === 0).map(([ln, la]) => [la, ln]));
     } catch {
       setRoute({ stops: stops.map((s) => s.id), coords: straight(stops), dashed: true, note: 'couldn’t get road directions — showing straight lines' });
@@ -408,10 +412,75 @@ export default function MapPage() {
           </span>
         </div>
       )}
-      <header className="mb-4">
-        <h1 className="text-3xl font-extrabold lowercase tracking-tight">map</h1>
-        <p className="text-sm text-muted-foreground lowercase mt-0.5">places you want to go</p>
+      <header className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-extrabold lowercase tracking-tight">map</h1>
+          <p className="text-sm text-muted-foreground lowercase mt-0.5">places you want to go</p>
+        </div>
+        {/* top right of the page: search every pin, and plan a route between pins */}
+        <div className="flex gap-2 shrink-0 pt-1">
+          <button
+            type="button"
+            aria-label="search pins"
+            onClick={() => setSearchOpen((o) => !o)}
+            className={cn('w-10 h-10 rounded-full border border-border flex items-center justify-center active:scale-90 transition-transform', searchOpen ? 'bg-foreground text-background' : 'bg-muted')}
+          >
+            <Search className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="plan a route between pins"
+            onClick={() => setRouteOpen(true)}
+            className={cn('w-10 h-10 rounded-full border border-border flex items-center justify-center active:scale-90 transition-transform', route ? 'bg-foreground text-background' : 'bg-muted')}
+          >
+            {/* two pins */}
+            <span className="relative block w-[18px] h-[18px]">
+              <MapPin className="absolute -left-0.5 -top-0.5 w-3.5 h-3.5" />
+              <MapPin className="absolute right-[-3px] bottom-[-3px] w-3.5 h-3.5" />
+            </span>
+          </button>
+        </div>
       </header>
+
+      {/* pin search: opens under the header, results listed right here */}
+      {searchOpen && (
+        <div className="mb-4">
+          <div className="flex items-center gap-2 h-11 pl-4 pr-1.5 rounded-full bg-muted border border-border">
+            <Search className="w-4 h-4 shrink-0 text-muted-foreground" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="search your pins"
+              className="flex-1 min-w-0 bg-transparent outline-none text-sm lowercase placeholder:text-muted-foreground"
+            />
+            <button type="button" onClick={closeSearch} aria-label="close search" className="w-8 h-8 rounded-full flex items-center justify-center bg-background">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {searchWords.length > 0 && (
+            <div className="mt-2 max-h-56 overflow-y-auto no-scrollbar rounded-2xl border border-border bg-card">
+              {searchResults.length === 0 ? (
+                <p className="px-4 py-3 text-xs lowercase text-muted-foreground">no pins match</p>
+              ) : searchResults.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => pickSearchResult(p)}
+                  className="w-full text-left flex items-center gap-3 px-4 py-2.5 hover:bg-muted active:bg-muted"
+                >
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color || p.folderColor }} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-semibold lowercase truncate">{p.name || 'unnamed place'}</span>
+                    <span className="block text-[11px] text-muted-foreground lowercase truncate">{p.folderName}{p.subheading ? ` · ${p.subheading}` : p.address ? ` · ${p.address}` : ''}</span>
+                  </span>
+                  {!hasCoords(p) && <span className="text-[10px] text-muted-foreground lowercase shrink-0">not plotted</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* folder filter chips (multi-select) */}
       {folders.length > 0 && (
@@ -486,69 +555,6 @@ export default function MapPage() {
             </button>
           ))}
         </div>
-        {/* top-left corner: search every pin, and plan a route between pins */}
-        {!pickFor && !searchOpen && (
-          <div className="absolute left-2 top-2 z-[5] flex gap-1.5">
-            <button
-              type="button"
-              aria-label="search pins"
-              onClick={() => setSearchOpen(true)}
-              className="w-9 h-9 rounded-full shadow-md border border-black/10 flex items-center justify-center active:scale-90 transition-transform bg-white/95 text-black"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="plan a route between pins"
-              onClick={() => setRouteOpen(true)}
-              className={cn('w-9 h-9 rounded-full shadow-md border border-black/10 flex items-center justify-center active:scale-90 transition-transform', route ? 'bg-black text-white' : 'bg-white/95 text-black')}
-            >
-              {/* two pins */}
-              <span className="relative block w-[18px] h-[18px]">
-                <MapPin className="absolute -left-0.5 -top-0.5 w-3.5 h-3.5" />
-                <MapPin className="absolute right-[-3px] bottom-[-3px] w-3.5 h-3.5" />
-              </span>
-            </button>
-          </div>
-        )}
-        {searchOpen && (
-          <div className="absolute left-2 right-14 top-2 z-[7]">
-            <div className="flex items-center gap-2 h-9 pl-3 pr-1 rounded-full bg-white shadow-md border border-black/10 text-black">
-              <Search className="w-4 h-4 shrink-0 text-black/50" />
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="search your pins"
-                className="flex-1 min-w-0 bg-transparent outline-none text-sm lowercase placeholder:text-black/40"
-              />
-              <button type="button" onClick={closeSearch} aria-label="close search" className="w-7 h-7 rounded-full flex items-center justify-center bg-black/5">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            {searchWords.length > 0 && (
-              <div className="mt-1.5 max-h-44 overflow-y-auto no-scrollbar rounded-2xl bg-white shadow-lg border border-black/10 text-black">
-                {searchResults.length === 0 ? (
-                  <p className="px-3 py-3 text-xs lowercase text-black/50">no pins match</p>
-                ) : searchResults.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => pickSearchResult(p)}
-                    className="w-full text-left flex items-center gap-2 px-3 py-2 hover:bg-black/5 active:bg-black/5"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color || p.folderColor }} />
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-xs font-semibold lowercase truncate">{p.name || 'unnamed place'}</span>
-                      <span className="block text-[10px] text-black/50 lowercase truncate">{p.folderName}{p.subheading ? ` · ${p.subheading}` : p.address ? ` · ${p.address}` : ''}</span>
-                    </span>
-                    {!hasCoords(p) && <span className="text-[10px] text-black/40 lowercase shrink-0">not plotted</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
         {/* route summary (bottom-left of the map) */}
         {route && (
           <div className="absolute left-2 bottom-2 z-[5] max-w-[70%] flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-black/85 text-white text-[11px] lowercase shadow-lg">
@@ -580,6 +586,22 @@ export default function MapPage() {
           </div>
         )}
       </div>
+      {route && (
+        <div className="rounded-2xl border border-border p-3 mb-4 -mt-1">
+          <div className="flex items-center gap-2">
+            <p className="flex-1 min-w-0 text-sm font-semibold lowercase">
+              {route.loading ? 'finding the fastest route…' : route.note ? 'route' : `${formatDistance(route.distance)} · ${formatDuration(route.duration)} by road`}
+            </p>
+            <button type="button" onClick={() => { setRoute(null); fitMode.current = 'fit'; setFilterSignal((n) => n + 1); }} className="touch-44 px-3 h-8 rounded-full bg-muted text-xs font-medium lowercase">
+              clear
+            </button>
+          </div>
+          {route.note && <p className="text-[11px] text-muted-foreground lowercase mt-0.5">{route.note}</p>}
+          <p className="text-[11px] text-muted-foreground lowercase mt-1 leading-snug">
+            {route.stops.map((id) => (allPlaces.find((p) => p.id === id) || {}).name || 'place').join('  →  ')}
+          </p>
+        </div>
+      )}
       {mappedPlaces.length === 0 && (
         <p className="text-xs text-muted-foreground/50 lowercase -mt-2 mb-4">add a place below with a google maps link — it'll appear on the map above once resolved</p>
       )}

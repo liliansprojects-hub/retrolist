@@ -176,6 +176,8 @@ const MapView = forwardRef(function MapView({ places = [], selectedId = null, on
   routeRef.current = route;
   const routeKey = route ? JSON.stringify([route.dashed ? 1 : 0, route.color || '', route.coords.length, route.coords[0], route.coords[route.coords.length - 1]]) : '';
   const routeIdsKey = routeIds.join('|');
+  const routeIdsRef = useRef(routeIds);
+  routeIdsRef.current = routeIds;
   const lastMarkerClick = useRef(0);
   const clusterRef = useRef(() => {});
   const rafRef = useRef(0);
@@ -349,7 +351,8 @@ const MapView = forwardRef(function MapView({ places = [], selectedId = null, on
       if (!mm) return;
       const items = [];
       markersRef.current.forEach((entry, id) => { items.push([id, entry.place.lng, entry.place.lat]); });
-      const off = clusterOffsets(mm, items);
+      // a planned route's pins always sit exactly on their spot (the end points of the line), never pulled together
+      const off = routeIdsRef.current.length ? new Map() : clusterOffsets(mm, items);
       markersRef.current.forEach((entry, id) => { const o = off.get(id) || [0, 0]; entry.marker.setOffset(o); });
     };
     const seen = new Set();
@@ -401,6 +404,7 @@ const MapView = forwardRef(function MapView({ places = [], selectedId = null, on
       if (n) { if (!b) { b = el('span', 'rl-badge'); entry.el.appendChild(b); } b.textContent = String(n); }
       else if (b) b.remove();
     });
+    clusterRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placesKey, routeIdsKey]);
 
