@@ -555,17 +555,6 @@ export default function MapPage() {
             </button>
           ))}
         </div>
-        {/* route summary (bottom-left of the map) */}
-        {route && (
-          <div className="absolute left-2 bottom-2 z-[5] max-w-[70%] flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-black/85 text-white text-[11px] lowercase shadow-lg">
-            <span className="truncate">
-              {route.loading ? 'finding the fastest route…' : route.note ? route.note : `${formatDistance(route.distance)} · ${formatDuration(route.duration)} by road`}
-            </span>
-            <button type="button" onClick={() => { setRoute(null); fitMode.current = 'fit'; setFilterSignal((n) => n + 1); }} aria-label="clear route" className="w-6 h-6 shrink-0 rounded-full bg-white/15 flex items-center justify-center">
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-        )}
         {pickFor && (
           <div className="absolute left-2 right-12 top-2 z-[6] flex items-center gap-2 px-3 py-2 rounded-2xl bg-black/85 text-white text-[11px] lowercase shadow-lg">
             <Crosshair className="w-3.5 h-3.5 shrink-0" />
@@ -587,19 +576,13 @@ export default function MapPage() {
         )}
       </div>
       {route && (
-        <div className="rounded-2xl border border-border p-3 mb-4 -mt-1">
-          <div className="flex items-center gap-2">
-            <p className="flex-1 min-w-0 text-sm font-semibold lowercase">
-              {route.loading ? 'finding the fastest route…' : route.note ? 'route' : `${formatDistance(route.distance)} · ${formatDuration(route.duration)} by road`}
-            </p>
-            <button type="button" onClick={() => { setRoute(null); fitMode.current = 'fit'; setFilterSignal((n) => n + 1); }} className="touch-44 px-3 h-8 rounded-full bg-muted text-xs font-medium lowercase">
-              clear
-            </button>
-          </div>
-          {route.note && <p className="text-[11px] text-muted-foreground lowercase mt-0.5">{route.note}</p>}
-          <p className="text-[11px] text-muted-foreground lowercase mt-1 leading-snug">
-            {route.stops.map((id) => (allPlaces.find((p) => p.id === id) || {}).name || 'place').join('  →  ')}
-          </p>
+        <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 mb-4 -mt-1 rounded-full border border-border text-xs lowercase">
+          <span className="flex-1 min-w-0 truncate font-semibold">
+            {route.loading ? 'finding route…' : route.note ? route.note : `${formatDistance(route.distance)} · ${formatDuration(route.duration)}`}
+          </span>
+          <button type="button" onClick={() => { setRoute(null); fitMode.current = 'fit'; setFilterSignal((n) => n + 1); }} aria-label="clear route" className="w-7 h-7 shrink-0 rounded-full bg-muted flex items-center justify-center">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
       {mappedPlaces.length === 0 && (
