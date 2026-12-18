@@ -70,12 +70,17 @@ silently pretending to succeed — so a missing config is loud, not a blank
   match + expiry check that has no "ambiguous success" path.
 
 
-## Password recovery from another device
+## Accounts, sync and password recovery (Netlify)
 
-Resetting a password from a device that has never seen the account (or fixing the cloud copy of the password)
-needs the code to be created and emailed by the **server**, so only the inbox owner can finish the reset. That is
-`base44/functions/forgotPassword` + `resetPassword` (6-digit code, 15 minutes, 5 wrong guesses allowed).
+Accounts, cloud sync, username/password changes and "forgot password" all run on ONE Netlify function,
+`netlify/functions/account.js` (logic: `netlify/lib/accountCore.js`, tested by `netlify/lib/accountCore.test.mjs` —
+run it with `node netlify/lib/accountCore.test.mjs`). It is deployed with the site, stores data in Netlify Blobs
+(the same thing the alarms use) and needs nothing from Base44.
 
-One-time setup: set the Base44 app secrets `GMAIL_USER` and `GMAIL_APP_PASSWORD` (a Gmail app password, see step 2
-above) and deploy the two functions. Until then the forgot-password page falls back to the older same-device
-flow (EmailJS) when the device has the account, and says so when it doesn't.
+Only "forgot password" needs setup, because the server has to email the code: in the Netlify site settings →
+Environment variables add `GMAIL_USER` (the Gmail address) and `GMAIL_APP_PASSWORD` (a Gmail app password, see
+step 2 above), then redeploy. Until then the forgot-password page falls back to the older same-device flow
+(EmailJS) when the device has the account, and says so when it doesn't.
+
+If the app is wrapped (apk) and not served from the Netlify site itself, build it with `VITE_API_BASE` set to the
+site's address (e.g. `https://retrolist.netlify.app`); otherwise it uses that address automatically.

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Pencil, ChevronRight, Check, X, Loader2, User, Lock, Cloud } from 'lucide-react';
-import { getAccount } from '@/lib/localAuth';
+import { getAccount, findLocalData } from '@/lib/localAuth';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
 import { changeUsername, cooldownLeft, formatWait, validateUsername } from '@/lib/accountOps';
 import { diagnoseCloud } from '@/lib/cloudSync';
@@ -45,6 +45,12 @@ export default function MyAccountSection() {
         if (l && typeof l.exists === 'boolean') lines.push(l.exists ? { ok: true, text: 'your account is in the cloud, so other devices can sign in' } : { ok: false, text: 'the server answered, but your account is NOT in the cloud' });
         else lines.push({ ok: false, text: (l && l.error) || 'the account server didn’t answer' });
       }
+      // where the notes on this device actually live (helps when notes seem to have vanished)
+      findLocalData().forEach((d) => lines.push({
+        ok: true,
+        text: (d.legacy ? 'old data without an account' : 'on this device: “' + d.username + '”' + (d.current ? ' (signed in now)' : d.hasAccount ? ' — sign in as this username to see it' : '')) + ' — ' + d.lists + ' lists, ' + d.entries + ' journal entries',
+      }));
+      if (r.url) lines.push({ ok: true, text: 'server: ' + r.url });
       setReport(lines);
     } catch (e) {
       setReport([{ ok: false, text: (e && e.message) || 'check failed' }]);

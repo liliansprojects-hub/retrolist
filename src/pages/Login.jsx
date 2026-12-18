@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { LogIn, User, Lock, Mail, Loader2 } from 'lucide-react';
 import AuthLayout from '@/components/AuthLayout';
 import { getAccountByUsername, isLoggedIn, pbkdf2, setLoggedIn, saveAccount, rememberPassword } from '@/lib/localAuth';
-import { accountLookupRemote, syncExchange, applySyncedRecords } from '@/lib/cloudSync';
+import { accountLookupRemote, syncExchange, pullAll, applySyncedRecords, rememberCursor } from '@/lib/cloudSync';
 import { requestCode } from '@/lib/emailAuth';
 import { useLocalAuth } from '@/lib/LocalAuthContext';
 
@@ -98,12 +98,13 @@ export default function Login() {
       }
 
       const hash = await pbkdf2(password, lookup.salt);
-      const res = await syncExchange(u, hash, []);
+      const res = await pullAll(u, hash, '');
       if (!res || res.error || res.status !== 'ok') {
         setError(res && res.error === 'unauthorized' ? 'password incorrect' : ((res && res.error) || 'couldn’t reach the account server — try again'));
         return;
       }
       if (res && Array.isArray(res.records)) applySyncedRecords(res.records);
+      if (res && res.next) rememberCursor(u, res.next);
       if (em) {
         const sent = await requestCode('confirm', u, em);
         if (sent && sent.error) { setError(sent.error); return; }

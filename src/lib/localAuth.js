@@ -186,3 +186,27 @@ export function renameAccountLocal(oldU, newU, changedAt) {
   try { window.dispatchEvent(new CustomEvent('retrolist:account-changed')); } catch (e) {}
   return true;
 }
+
+
+// where is the data on THIS device? lists every username that has notes stored here (even ones that aren't
+// the signed-in account), so a "my notes vanished" situation can be traced: the notes are usually still there under
+// another username (a different account got signed in) and signing back into that account brings them back.
+export function findLocalData() {
+  const names = new Set();
+  const legacy = { folders: 0, journal: 0 };
+  const count = (k) => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v.length : 0; } catch (e) { return 0; } };
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i) || '';
+    const m = /^retrolist_(.+)__(folders|journal)$/.exec(k);
+    if (m) names.add(m[1]);
+  }
+  legacy.folders = count('retrolist_folders');
+  legacy.journal = count('retrolist_journal');
+  const accounts = getAccounts();
+  const current = (() => { try { return localStorage.getItem(SESSION_KEY); } catch (e) { return null; } })();
+  const rows = [...names].map(function (u) {
+    return { username: u, lists: count('retrolist_' + u + '__folders'), entries: count('retrolist_' + u + '__journal'), hasAccount: !!accounts[u], current: u === current };
+  });
+  if (legacy.folders || legacy.journal) rows.push({ username: '', lists: legacy.folders, entries: legacy.journal, hasAccount: false, current: false, legacy: true });
+  return rows;
+}

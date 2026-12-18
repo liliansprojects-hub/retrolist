@@ -1,7 +1,6 @@
-// cloud sync layer that does NOT use Base44's user session / OAuth.
-// all cloud access goes through public backend functions (service role) keyed
-// by the local username + password hash. works from any hosting domain because
-// there is no login redirect handshake — only background data API calls.
+// cloud sync layer: no Base44 user session / OAuth. all cloud access goes through ONE Netlify function
+// (netlify/functions/account.js, logic in netlify/lib/accountCore.js) keyed by the local username + password hash,
+// so it deploys together with the site. only background data API calls — no login redirect handshake.
 
 import {
   getFolders, saveFolders, getJournal, saveJournal, getEvents, saveEvents,
@@ -9,123 +8,63 @@ import {
   getAlarms, saveAlarms, getDeletedLog, saveDeletedLog,
 } from './store';
 import { getAccount, saveAccount, getAccountByUsername, renameAccountLocal } from './localAuth';
-import { db } from './base44Client';
+import { callApi, API_URL } from './serverApi';
 
 let syncing = false;
 
 // ── backend function wrappers (axios throws on non-2xx → normalise to {error}) ──
 
 const short = (x) => { try { return JSON.stringify(x).slice(0, 160); } catch (e) { return String(x).slice(0, 160); } };
-
-// what went wrong calling a backend function, in words. `unreachable` = no proper answer at all (function not
-// deployed, wrong app id, network, blocked...). callers must NEVER read that as "account doesn't exist".
-function callFailure(name, e) {
-  const status = e && e.response && e.response.status;
-  const data = e && e.response && e.response.data;
-  return {
-    error: 'couldn’t reach the account server (' + name + (status ? ', error ' + status : '') + ')' + (data && !data.error ? ': ' + short(data) : (e && e.message ? ': ' + e.message : '')),
-    unreachable: true,
-    status: status || 0,
-  };
-}
 const unexpectedReply = (name, d) => ({ error: 'the account server sent an unexpected reply (' + name + '): ' + short(d), unreachable: true });
 
 // -> { exists: true|false, salt } or { error, unreachable? }. only a clear true/false from the server counts.
 export async function accountLookupRemote(username) {
-  try {
-    const res = await db.functions.invoke('accountLookup', { username: username.trim().toLowerCase() });
-    const d = (res && res.data !== undefined) ? res.data : res;
-    if (d && typeof d.exists === 'boolean') return d;
-    if (d && d.error) return d;
-    return unexpectedReply('accountLookup', d);
-  } catch (e) {
-    const d = e && e.response && e.response.data;
-    if (d && typeof d.exists === 'boolean') return d;
-    if (d && typeof d.error === 'string') return d;
-    return callFailure('accountLookup', e);
-  }
+  const d = await callApi('lookup', { username: username.trim().toLowerCase() });
+  if (typeof d.exists === 'boolean' || d.error) return d;
+  return unexpectedReply('lookup', d);
 }
 
-// -> { status: 'ok', records, pushed } or { error }. anything else is an error, not a success.
-export async function syncExchange(username, authHash, records) {
-  try {
-    const res = await db.functions.invoke('syncExchange', {
-      username: username.trim().toLowerCase(),
-      authHash,
-      records,
-    });
-    const d = (res && res.data !== undefined) ? res.data : res;
-    if (d && (d.status === 'ok' || d.error)) return d;
-    return unexpectedReply('syncExchange', d);
-  } catch (e) {
-    const d = e && e.response && e.response.data;
-    if (d && typeof d.error === 'string') return d;
-    return callFailure('syncExchange', e);
+// one request -> { status: 'ok', records, pushed, next, more } or { error }. anything else is an error.
+export async function syncExchange(username, authHash, records, extra) {
+  const d = await callApi('sync', { username: username.trim().toLowerCase(), authHash, records, ...(extra || {}) });
+  if (d.status === 'ok' || d.error) return d;
+  return unexpectedReply('sync', d);
+}
+
+// pull everything after `cursor`, page by page -> { status: 'ok', records, next } or { error }
+export async function pullAll(username, authHash, cursor) {
+  let cur = cursor || '';
+  const records = [];
+  for (let i = 0; i < 200; i++) {
+    const d = await syncExchange(username, authHash, [], { cursor: cur });
+    if (d.error) return d;
+    (d.records || []).forEach(function (r) { records.push(r); });
+    if (d.next) cur = d.next;
+    if (!d.more) return { status: 'ok', records, next: cur };
   }
+  return { error: 'too much data to pull in one go — try again' };
 }
 
 export async function renameAccountRemote(username, authHash, newUsername) {
-  try {
-    const res = await db.functions.invoke('renameAccount', { username: username.trim().toLowerCase(), authHash, newUsername });
-    return (res && res.data) ? res.data : res;
-  } catch (e) {
-    const d = (e && e.response && e.response.data) || (e && e.data);
-    if (d) return d;
-    return { error: (e && e.message) || 'rename failed' };
-  }
+  return callApi('rename', { username: username.trim().toLowerCase(), authHash, newUsername });
 }
 
-// password recovery from any device (server-side code, see base44/functions/forgotPassword). `unreachable` marks
-// "the function isn't deployed / can't be called" so the page can fall back to the same-device flow.
+// password recovery from any device (server-side code, see netlify/functions/account.js). `unreachable` marks
+// "the server can't be called" so the page can fall back to the same-device flow.
 export async function forgotPasswordRemote(username, email) {
-  try {
-    const res = await db.functions.invoke('forgotPassword', { username: username.trim().toLowerCase(), email: email.trim().toLowerCase() });
-    const d = (res && res.data) ? res.data : res;
-    if (d && (d.sent || d.error)) return d;
-    return { error: 'no response', unreachable: true };
-  } catch (e) {
-    const d = (e && e.response && e.response.data) || (e && e.data);
-    if (d && d.error) return d;
-    return { error: (e && e.message) || 'unreachable', unreachable: true };
-  }
+  return callApi('forgot', { username: username.trim().toLowerCase(), email: email.trim().toLowerCase() });
 }
 
 export async function resetPasswordRemote(username, code, newSalt, newHash) {
-  try {
-    const res = await db.functions.invoke('resetPassword', { username: username.trim().toLowerCase(), code, newSalt, newHash });
-    const d = (res && res.data) ? res.data : res;
-    if (d && (d.ok || d.error)) return d;
-    return { error: 'no response', unreachable: true };
-  } catch (e) {
-    const d = (e && e.response && e.response.data) || (e && e.data);
-    if (d && d.error) return d;
-    return { error: (e && e.message) || 'unreachable', unreachable: true };
-  }
+  return callApi('reset', { username: username.trim().toLowerCase(), code, newSalt, newHash });
 }
 
 export async function changePasswordRemote(username, authHash, newSalt, newHash) {
-  try {
-    const res = await db.functions.invoke('changePassword', { username: username.trim().toLowerCase(), authHash, newSalt, newHash });
-    return (res && res.data) ? res.data : res;
-  } catch (e) {
-    const d = (e && e.response && e.response.data) || (e && e.data);
-    if (d) return d;
-    return { error: (e && e.message) || 'password change failed' };
-  }
+  return callApi('changePassword', { username: username.trim().toLowerCase(), authHash, newSalt, newHash });
 }
 
 export async function deleteAccountRemote(username, authHash) {
-  try {
-    const res = await db.functions.invoke('deleteAccountRemote', {
-      username: username.trim().toLowerCase(),
-      authHash,
-    });
-    return (res && res.data) ? res.data : res;
-  } catch (e) {
-    const d = (e && e.response && e.response.data) || (e && e.data);
-    if (d) return d;
-    return { error: (e && e.message) || 'delete failed' };
-  }
+  return callApi('deleteAccount', { username: username.trim().toLowerCase(), authHash });
 }
 
 // NOTE: the email confirm/verify/forgot-password/reset flows used to live
@@ -265,6 +204,21 @@ function applyRecordToLocal(kind, payload, isDeleted) {
   }
 }
 
+// when this device last changed a record (null = it doesn't have it)
+function localStamp(kind, id) {
+  const stamp = (list) => { const x = list.find(function (e) { return e && e.id === id; }); return x ? (x.updated_date || x.created_date || 0) : null; };
+  switch (kind) {
+    case 'folder': return stamp(getFolders());
+    case 'journal': return stamp(getJournal());
+    case 'event': return stamp(getEvents());
+    case 'map_folder': return stamp(getMapFolders());
+    case 'alarm': return stamp(getAlarms());
+    case 'period': return stamp(getPeriodData());
+    case 'profile': return getProfile().updated_date || 0;
+    default: return null;
+  }
+}
+
 export function applySyncedRecords(records) {
   if (!Array.isArray(records)) return;
   let changed = false;
@@ -274,6 +228,11 @@ export function applySyncedRecords(records) {
       applyRecordToLocal('account', r.payload, r.is_deleted);
       continue;
     }
+    // a copy that is older than what this device already has must not overwrite it (a pull can echo back a
+    // slightly older version of something edited while the sync was running); the newer local one is pushed next
+    const id = r.kind === 'profile' ? null : (r.payload && r.payload.id);
+    const ls = r.kind === 'profile' ? localStamp('profile') : (id ? localStamp(r.kind, id) : null);
+    if (ls != null && ls > (r.local_updated_at || 0)) continue;
     applyRecordToLocal(r.kind, r.payload, r.is_deleted);
     changed = true;
   }
@@ -307,6 +266,13 @@ function chunkRecords(list) {
 
 // ── main sync entry point ──
 
+// where this device got to in the cloud's change list (per account; moves with it on a rename)
+// (also used right after signing in on a new device, which has just pulled everything)
+export const rememberCursor = (u, c) => { try { if (c) localStorage.setItem('retrolist_' + u + '__sync_cursor', c); } catch (e) { /* ignore */ } };
+const cursorKey = (u) => 'retrolist_' + u + '__sync_cursor';
+const getCursor = (u) => { try { return localStorage.getItem(cursorKey(u)) || ''; } catch (e) { return ''; } };
+const setCursor = (u, c) => { try { if (c) localStorage.setItem(cursorKey(u), c); } catch (e) { /* ignore */ } };
+
 export async function syncNow() {
   if (syncing) return { status: 'already_running' };
   if (typeof navigator !== 'undefined' && !navigator.onLine) return { status: 'offline' };
@@ -323,54 +289,37 @@ export async function syncNow() {
     });
     const push = records.concat(deletedEntries);
 
-    // one request carrying every record (photos included) can be too big for the server to accept, and then the
-    // ACCOUNT itself never reaches the cloud — which is exactly what makes a second device say "account not found".
-    // so: first a tiny request with just the account record (this creates / verifies the cloud account), then the
-    // data in size-limited chunks, and only the last request pulls the merged set back down.
+    // push in small requests: the account record first (it creates / checks the cloud account and is tiny), then
+    // the data in chunks, so one oversized request can never stop the account from reaching the cloud
     const acctRec = push.find(function (r) { return r.kind === 'account'; });
     const others = push.filter(function (r) { return r.kind !== 'account'; });
     const chunks = [];
     if (acctRec) chunks.push([acctRec]);
     chunkRecords(others).forEach(function (c) { chunks.push(c); });
-    if (!chunks.length) chunks.push([]);
 
-    let data = null;
     let pushedTotal = 0;
-    for (let i = 0; i < chunks.length; i++) {
-      const last = i === chunks.length - 1;
-      let res;
-      try {
-        res = await db.functions.invoke('syncExchange', {
-          username: account.username,
-          authHash: account.hash,
-          records: chunks[i],
-          push_only: !last,
-        });
-      } catch (e) {
-        const d = (e && e.response && e.response.data) || (e && e.data);
-        if (d && d.error === 'renamed' && d.renamedTo) return handleRenamed(account, d);
-        if (d && (d.error === 'unauthorized' || d.error === 'account not found')) {
-          return { status: 'unauthorized', error: d.error };
-        }
-        return { status: 'error', error: (d && d.error) || callFailure('syncExchange', e).error };
-      }
-      data = (res && res.data !== undefined) ? res.data : res;
-      if (!data) return { status: 'error', error: 'no response' };
-      if (data.error === 'renamed' && data.renamedTo) return handleRenamed(account, data);
-      if (data.error) {
-        if (data.error === 'unauthorized' || data.error === 'account not found') {
-          return { status: 'unauthorized', error: data.error };
-        }
-        return { status: 'error', error: data.error };
-      }
-      if (data.status !== 'ok') return { status: 'error', error: 'the account server sent an unexpected reply: ' + short(data) };
-      pushedTotal += data.pushed || 0;
+    for (const chunk of chunks) {
+      const d = await syncExchange(account.username, account.hash, chunk, { push_only: true });
+      const bad = failureStatus(account, d);
+      if (bad) return bad;
+      pushedTotal += d.pushed || 0;
     }
-    data.pushed = pushedTotal;
 
-    if (Array.isArray(data.records)) applySyncedRecords(data.records);
+    // then pull everything this device hasn't seen yet, page by page
+    let cursor = getCursor(account.username);
+    const pulled = [];
+    for (let i = 0; i < 200; i++) {
+      const d = await syncExchange(account.username, account.hash, [], { cursor });
+      const bad = failureStatus(account, d);
+      if (bad) return bad;
+      (d.records || []).forEach(function (r) { pulled.push(r); });
+      if (d.next) cursor = d.next;
+      if (!d.more) break;
+    }
+    applySyncedRecords(pulled);
+    setCursor(account.username, cursor);
     saveDeletedLog([]); // deletions have been propagated to the cloud
-    return { status: 'ok', pushed: data.pushed || 0, pulled: (data.records || []).length };
+    return { status: 'ok', pushed: pushedTotal, pulled: pulled.length };
   } catch (e) {
     return { status: 'error', error: (e && e.message) || 'sync failed' };
   } finally {
@@ -378,11 +327,21 @@ export async function syncNow() {
   }
 }
 
+// null when the reply is a good one, otherwise the syncNow result to return
+function failureStatus(account, d) {
+  if (!d) return { status: 'error', error: 'no response' };
+  if (d.error === 'renamed' && d.renamedTo) return handleRenamed(account, d);
+  if (d.error === 'unauthorized' || d.error === 'account not found') return { status: 'unauthorized', error: d.error };
+  if (d.error) return { status: 'error', error: d.error };
+  if (d.status !== 'ok') return { status: 'error', error: 'the account server sent an unexpected reply: ' + short(d) };
+  return null;
+}
+
 // "check cloud connection" in settings: uploads now, then asks the server whether this account exists, and says
 // exactly what came back so a failure is visible instead of silent.
 export async function diagnoseCloud() {
   const acc = getAccount();
-  const out = { online: typeof navigator === 'undefined' ? true : navigator.onLine, signedIn: !!acc };
+  const out = { online: typeof navigator === 'undefined' ? true : navigator.onLine, signedIn: !!acc, url: API_URL };
   if (!out.online) return out;
   if (acc) {
     out.sync = await syncNow();
