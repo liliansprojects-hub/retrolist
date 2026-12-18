@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Outlet, useLocation, Link } from 'react-router-dom';
 import { Home as HomeIcon, BookHeart, Map as MapIcon, Settings as SettingsIcon, RefreshCw, CloudOff, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -6,6 +6,8 @@ import { useSync } from '@/lib/SyncContext';
 import AlarmWatcher from '@/components/AlarmWatcher';
 import ReminderWatcher from '@/components/ReminderWatcher';
 import AlarmPermissionDialog from '@/components/AlarmPermissionDialog';
+import { toast } from '@/components/ui/use-toast';
+import { shrinkStoredPhotos, shrinkStoredPhotosOnce } from '@/lib/imageCompress';
 
 const navItems = [
   { to: '/', icon: HomeIcon, label: 'home' },
@@ -19,6 +21,27 @@ export default function Layout() {
   const { syncState } = useSync();
 
   const showIndicator = syncState === 'syncing' || syncState === 'offline';
+
+  // photos saved before they were resized are what filled the browser storage up: shrink them once, in the background
+  useEffect(() => { shrinkStoredPhotosOnce().catch(() => {}); }, []);
+
+  // a save that doesn't fit in the browser storage used to vanish without a word — say so, and free up space
+  useEffect(() => {
+    let last = 0;
+    const onFull = () => {
+      const now = Date.now();
+      if (now - last < 4000) return;
+      last = now;
+      toast({
+        variant: 'destructive',
+        title: 'couldn’t save that — storage is full',
+        description: 'the last change wasn’t kept. i’m shrinking older photos to make room; try again in a few seconds. very large videos or files can’t be stored here.',
+      });
+      shrinkStoredPhotos().catch(() => {});
+    };
+    window.addEventListener('retrolist:storage-full', onFull);
+    return () => window.removeEventListener('retrolist:storage-full', onFull);
+  }, []);
 
   return (
     <div className="min-h-screen bg-background text-foreground">

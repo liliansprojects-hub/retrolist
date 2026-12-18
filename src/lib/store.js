@@ -41,12 +41,16 @@ const write = (key, val) => {
   try {
     localStorage.setItem(scopedKey(key), JSON.stringify(val));
   } catch (e) {
+    // most often the browser's ~5 MB storage is full (big photos). don't fail silently: tell the app so it can say so
     console.error('storage write failed', e);
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('retrolist:storage-full', { detail: { key } }));
+    return false;
   }
   // notify sync layer that local data changed
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('retrolist:data-changed'));
   }
+  return true;
 };
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
