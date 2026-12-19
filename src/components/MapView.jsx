@@ -187,7 +187,7 @@ const MapView = forwardRef(function MapView({ places = [], selectedId = null, on
   // the page rebuilds its `places` array on every render; only real changes should touch the markers
   const placesRef = useRef(places);
   placesRef.current = places;
-  const placesKey = JSON.stringify(places.map((p) => [p.id, p.lat, p.lng, p.color || p.folderColor || '', p.name, p.address, p.notes, p.url, (p.photo || '').length]));
+  const placesKey = JSON.stringify(places.map((p) => [p.id, p.lat, p.lng, p.color || p.folderColor || '', p.name, p.address, p.notes, p.url, (typeof p.photo === 'string' && p.photo.startsWith('blob:') ? p.photo : (p.photo || '').length)]));
 
   const whenReady = (fn) => { if (readyRef.current && mapRef.current) fn(mapRef.current); else queueRef.current.push(fn); };
 

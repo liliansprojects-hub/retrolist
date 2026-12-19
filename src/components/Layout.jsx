@@ -7,7 +7,6 @@ import AlarmWatcher from '@/components/AlarmWatcher';
 import ReminderWatcher from '@/components/ReminderWatcher';
 import AlarmPermissionDialog from '@/components/AlarmPermissionDialog';
 import { toast } from '@/components/ui/use-toast';
-import { shrinkStoredPhotos, shrinkStoredPhotosOnce } from '@/lib/imageCompress';
 
 const navItems = [
   { to: '/', icon: HomeIcon, label: 'home' },
@@ -22,25 +21,21 @@ export default function Layout() {
 
   const showIndicator = syncState === 'syncing' || syncState === 'offline';
 
-  // photos saved before they were resized are what filled the browser storage up: shrink them once, in the background
-  useEffect(() => { shrinkStoredPhotosOnce().catch(() => {}); }, []);
-
-  // a save that doesn't fit in the browser storage used to vanish without a word — say so, and free up space
+  // a save that can't be kept must never vanish without a word (photos / videos / files are stored separately in
+  // IndexedDB, so this is now rare: the device itself is out of space)
   useEffect(() => {
     let last = 0;
-    const onFull = () => {
+    const say = (title, description) => {
       const now = Date.now();
-      if (now - last < 4000) return;
+      if (now - last < 1500) return;
       last = now;
-      toast({
-        variant: 'destructive',
-        title: 'couldn’t save that — storage is full',
-        description: 'the last change wasn’t kept. i’m shrinking older photos to make room; try again in a few seconds. very large videos or files can’t be stored here.',
-      });
-      shrinkStoredPhotos().catch(() => {});
+      toast({ variant: 'destructive', title, description });
     };
+    const onFull = () => say('couldn’t save that', 'the browser storage is full — free up space on your device and try again');
+    const onMedia = () => say('couldn’t store a photo or file', 'this device is out of space — free some up and add it again');
     window.addEventListener('retrolist:storage-full', onFull);
-    return () => window.removeEventListener('retrolist:storage-full', onFull);
+    window.addEventListener('retrolist:media-failed', onMedia);
+    return () => { window.removeEventListener('retrolist:storage-full', onFull); window.removeEventListener('retrolist:media-failed', onMedia); };
   }, []);
 
   return (

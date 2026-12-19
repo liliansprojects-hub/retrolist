@@ -48,7 +48,7 @@ export default function Home() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState(null); // { text, undo? }
   const noticeTimer = React.useRef(null);
-  const showNotice = (n, ms = 7000) => { setNotice(n); clearTimeout(noticeTimer.current); noticeTimer.current = setTimeout(() => setNotice(null), ms); };
+  const showNotice = (n, ms = 1000) => { setNotice(n); clearTimeout(noticeTimer.current); noticeTimer.current = setTimeout(() => setNotice(null), ms); };
 
   const refresh = () => {
     setFolders(getRootFolders());
@@ -231,7 +231,7 @@ export default function Home() {
     setMovePicker(false);
     exitSelect();
     refresh();
-    showNotice({ text: fail ? `moved ${ok} to ${targetName} · ${fail} couldn't be moved` : `moved ${ok} to ${targetName}` }, 4000);
+    showNotice({ text: fail ? `moved ${ok} to ${targetName} · ${fail} couldn't be moved` : `moved ${ok} to ${targetName}` }, 1000);
   };
 
   const doDeleteSelected = () => {
@@ -550,7 +550,7 @@ export default function Home() {
           else copyFolder(picker.folder.id, targetId);
           setPicker(null);
           refresh();
-          showNotice({ text: ok ? `${picker.mode === 'copy' ? 'copied' : 'moved'} to ${targetName}` : "couldn't move it there" }, 3500);
+          showNotice({ text: ok ? `${picker.mode === 'copy' ? 'copied' : 'moved'} to ${targetName}` : "couldn't move it there" }, 1000);
         }}
       />
 
@@ -560,8 +560,8 @@ export default function Home() {
           folderType={getFolders().find((x) => x.id === editingItem.folderId)?.type || ITEM_PARENT[editingItem.item.kind] || 'list'}
           folderId={editingItem.folderId}
           atRoot
-          onMove={(itemId, toId) => { if (toId) { const ok = moveItem(editingItem.folderId, itemId, toId); setEditingItem(null); refresh(); showNotice({ text: ok ? 'item moved' : "couldn't move the item" }, 3500); } }}
-          onCopy={(itemId, toId) => { if (toId) { copyItem(editingItem.folderId, itemId, toId); refresh(); showNotice({ text: 'item copied' }, 3500); } }}
+          onMove={(itemId, toId) => { if (toId) { const ok = moveItem(editingItem.folderId, itemId, toId); setEditingItem(null); refresh(); showNotice({ text: ok ? 'item moved' : "couldn't move the item" }, 1000); } }}
+          onCopy={(itemId, toId) => { if (toId) { copyItem(editingItem.folderId, itemId, toId); refresh(); showNotice({ text: 'item copied' }, 1000); } }}
           onClose={() => setEditingItem(null)}
           onSave={(updates) => handleItemSave(updates)}
           onDelete={() => handleItemDelete()}

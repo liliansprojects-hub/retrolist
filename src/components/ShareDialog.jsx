@@ -24,7 +24,7 @@ export default function ShareDialog({ open, onClose, data, directUrl, title = 's
   const handleCopy = () => {
     navigator.clipboard?.writeText(shareUrl);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), 1000);
   };
 
   const handleNativeShare = async () => {

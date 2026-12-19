@@ -1,5 +1,6 @@
 // offline-first localStorage data layer for retrolist
 import { getAccount, migrateLegacyData } from './localAuth';
+import { hydrate, mayHaveRefs, mediaReplacer } from './mediaStore';
 
 const PREFIX = 'retrolist_';
 
@@ -30,8 +31,11 @@ try {
 
 const read = (key, fallback) => {
   try {
-    const v = localStorage.getItem(scopedKey(key));
-    return v ? JSON.parse(v) : fallback;
+    const raw = localStorage.getItem(scopedKey(key));
+    if (!raw) return fallback;
+    const v = JSON.parse(raw);
+    // photos / videos / files are stored as small references; hand the app real blob: URLs (see mediaStore.js)
+    return mayHaveRefs(raw) ? hydrate(v) : v;
   } catch {
     return fallback;
   }
@@ -39,7 +43,7 @@ const read = (key, fallback) => {
 
 const write = (key, val) => {
   try {
-    localStorage.setItem(scopedKey(key), JSON.stringify(val));
+    localStorage.setItem(scopedKey(key), JSON.stringify(val, mediaReplacer));
   } catch (e) {
     // most often the browser's ~5 MB storage is full (big photos). don't fail silently: tell the app so it can say so
     console.error('storage write failed', e);

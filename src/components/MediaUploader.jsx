@@ -3,6 +3,7 @@ import { Upload, Download, FileText, Link as LinkIcon, Check, Image as ImageIcon
 import { cn } from '@/lib/utils';
 import PhotoViewer from './PhotoViewer';
 import PhotoGridEditor from './PhotoGridEditor';
+import { saveBlob } from '@/lib/mediaStore';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -21,6 +22,10 @@ export default function MediaUploader({ media = [], onChange, allowUrl = false, 
   const [editQueue, setEditQueue] = useState([]);
   const [editIndex, setEditIndex] = useState(0);
   const photos = media.filter((m) => m.type === 'photo');
+  const mediaRef = useRef(media);
+  const onChangeRef = useRef(onChange);
+  mediaRef.current = media;
+  onChangeRef.current = onChange;
 
   const remove = (id) => {
     if (onDeleteItems) onDeleteItems([id]);
@@ -61,19 +66,21 @@ export default function MediaUploader({ media = [], onChange, allowUrl = false, 
       else if (file.type.startsWith('video/')) videos.push(file);
       else others.push(file);
     });
-    others.forEach((file) => {
+    // videos and other files skip the crop editor (an image-only tool) and are kept as real files in IndexedDB: no base64
+    // copy in memory, no size limit from the small browser storage. (the video file is its own preview in the grid tile.)
+    // all picked files are added in ONE update — adding them one by one each started from the same old list.
+    const added = [];
+    const keep = (file, type) => {
+      const url = saveBlob(file);
+      if (url) { added.push({ id: uid(), type, url, name: file.name, size: file.size }); return; }
+      // IndexedDB unavailable: fall back to the old inline copy
       const reader = new FileReader();
-      reader.onload = () => onChange([...media, { id: uid(), type: 'file', url: reader.result, name: file.name, size: file.size }]);
+      reader.onload = () => onChangeRef.current([...mediaRef.current, { id: uid(), type, url: reader.result, name: file.name, size: file.size }]);
       reader.readAsDataURL(file);
-    });
-    // videos skip the crop editor (that's an image-only tool) and go straight
-    // in — the video file itself is used as its own cover/preview, playing
-    // silently/muted in the grid tile instead of a separate thumbnail image.
-    videos.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = () => onChange([...media, { id: uid(), type: 'video', url: reader.result, name: file.name, size: file.size }]);
-      reader.readAsDataURL(file);
-    });
+    };
+    others.forEach((file) => keep(file, 'file'));
+    videos.forEach((file) => keep(file, 'video'));
+    if (added.length) onChange([...media, ...added]);
     if (images.length) {
       Promise.all(images.map((file) => new Promise((res) => {
         const r = new FileReader();

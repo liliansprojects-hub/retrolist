@@ -9,6 +9,7 @@ import {
 } from './store';
 import { getAccount, saveAccount, getAccountByUsername, renameAccountLocal } from './localAuth';
 import { callApi, API_URL } from './serverApi';
+import { cloudCopy, isMediaUrl } from './mediaStore';
 
 let syncing = false;
 
@@ -77,7 +78,65 @@ export async function deleteAccountRemote(username, authHash) {
 
 // ── collect all local records (incl. the account record) for a push ──
 
-function collectLocalRecords() {
+// photos / videos / files are kept on this device at full quality (mediaStore.js). what goes to the cloud is a resized
+// copy of each photo (the server takes ~6 MB per request); a file too big for that stays on this device only.
+function hasMedia(v) {
+  if (typeof v === 'string') return isMediaUrl(v);
+  if (Array.isArray(v)) return v.some(hasMedia);
+  if (v && typeof v === 'object') return Object.keys(v).some(function (k) { return hasMedia(v[k]); });
+  return false;
+}
+async function cloudify(v) {
+  if (typeof v === 'string') {
+    if (!isMediaUrl(v)) return v;
+    const c = await cloudCopy(v);
+    return c == null ? '' : c;
+  }
+  if (Array.isArray(v)) { const out = []; for (const x of v) out.push(await cloudify(x)); return out; }
+  if (v && typeof v === 'object') {
+    const o = {};
+    let skipped = false;
+    for (const k of Object.keys(v)) {
+      o[k] = await cloudify(v[k]);
+      if (o[k] === '' && typeof v[k] === 'string' && v[k] !== '') skipped = true;
+    }
+    if (skipped) o.cloudSkipped = true;
+    return o;
+  }
+  return v;
+}
+export async function collectLocalRecords() {
+  const records = collectLocalRecordsRaw();
+  for (const r of records) {
+    if (r.payload && hasMedia(r.payload)) r.payload = await cloudify(r.payload);
+  }
+  return records;
+}
+
+// the other direction: a record that comes back from the cloud (this device's own upload echoed back, or an edit from
+// another device) carries only the resized copy of a photo. where this device already holds the original of that same
+// photo, keep the original — the cloud must never replace it with the smaller one.
+function keepLocalMedia(incoming, local) {
+  if (!incoming || !local || typeof incoming !== 'object' || typeof local !== 'object') return incoming;
+  if (Array.isArray(incoming) && Array.isArray(local)) {
+    incoming.forEach(function (x, i) {
+      const m = x && typeof x === 'object' && x.id != null ? local.find(function (y) { return y && y.id === x.id; }) : local[i];
+      if (m) incoming[i] = keepLocalMedia(x, m);
+    });
+    return incoming;
+  }
+  Object.keys(incoming).forEach(function (k) {
+    const a = incoming[k], b = local[k];
+    if (typeof a === 'string') {
+      if (typeof b === 'string' && isMediaUrl(b) && !isMediaUrl(a) && (a === '' || a.indexOf('data:') === 0)) { incoming[k] = b; if (k === 'url') delete incoming.cloudSkipped; }
+    } else if (a && b && typeof a === 'object' && typeof b === 'object') {
+      incoming[k] = keepLocalMedia(a, b);
+    }
+  });
+  return incoming;
+}
+
+function collectLocalRecordsRaw() {
   const records = [];
 
   getFolders().forEach(function (f) {
@@ -123,7 +182,7 @@ function applyRecordToLocal(kind, payload, isDeleted) {
         folders = folders.filter(function (f) { return f.id !== payload.id; });
       } else {
         const idx = folders.findIndex(function (f) { return f.id === payload.id; });
-        if (idx >= 0) folders[idx] = payload;
+        if (idx >= 0) folders[idx] = keepLocalMedia(payload, folders[idx]);
         else folders = folders.concat([payload]);
       }
       saveFolders(folders);
@@ -135,7 +194,7 @@ function applyRecordToLocal(kind, payload, isDeleted) {
         journal = journal.filter(function (e) { return e.id !== payload.id; });
       } else {
         const idx = journal.findIndex(function (e) { return e.id === payload.id; });
-        if (idx >= 0) journal[idx] = payload;
+        if (idx >= 0) journal[idx] = keepLocalMedia(payload, journal[idx]);
         else journal = [payload].concat(journal);
       }
       saveJournal(journal);
@@ -147,7 +206,7 @@ function applyRecordToLocal(kind, payload, isDeleted) {
         events = events.filter(function (e) { return e.id !== payload.id; });
       } else {
         const idx = events.findIndex(function (e) { return e.id === payload.id; });
-        if (idx >= 0) events[idx] = payload;
+        if (idx >= 0) events[idx] = keepLocalMedia(payload, events[idx]);
         else events = events.concat([payload]);
       }
       saveEvents(events);
@@ -159,7 +218,7 @@ function applyRecordToLocal(kind, payload, isDeleted) {
         mf = mf.filter(function (f) { return f.id !== payload.id; });
       } else {
         const idx = mf.findIndex(function (f) { return f.id === payload.id; });
-        if (idx >= 0) mf[idx] = payload;
+        if (idx >= 0) mf[idx] = keepLocalMedia(payload, mf[idx]);
         else mf = mf.concat([payload]);
       }
       saveMapFolders(mf);
@@ -292,7 +351,7 @@ export async function syncNow() {
 
   syncing = true;
   try {
-    const records = collectLocalRecords();
+    const records = await collectLocalRecords();
     const deletedLog = getDeletedLog();
     const deletedEntries = deletedLog.map(function (d) {
       return { local_id: d.local_id, kind: d.kind, payload: { id: d.local_id }, local_updated_at: d.at || Date.now(), is_deleted: true };

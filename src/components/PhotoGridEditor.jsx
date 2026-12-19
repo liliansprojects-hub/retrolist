@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Check, X, ZoomIn, ChevronRight } from 'lucide-react';
-import { compressImage } from '@/lib/imageCompress';
 
 // original-dimension photo editor: shows the image at its true aspect (no
 // squeeze), overlays a composition grid, and lets you freely magnify/drag to
@@ -140,14 +139,7 @@ export default function PhotoGridEditor({ imageSrc, index = 0, total = 1, onAdd,
       return imageSrc;
     }
   };
-  // the photo is resized before it's stored (see lib/imageCompress.js): full-resolution phone photos are bigger than the
-  // browser storage the whole app lives in, which made saving an item with a photo fail
-  const adding = useRef(false);
-  const handleAdd = async () => {
-    if (adding.current) return;
-    adding.current = true;
-    try { onAdd(await compressImage(buildCroppedOutput())); } finally { adding.current = false; }
-  };
+  const handleAdd = () => onAdd(buildCroppedOutput());
 
   if (!imageSrc) return null;
 

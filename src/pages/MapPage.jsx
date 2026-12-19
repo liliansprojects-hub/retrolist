@@ -243,7 +243,7 @@ export default function MapPage() {
     : [];
   const closeSearch = () => { setSearchOpen(false); setQuery(''); };
   const pickSearchResult = (p) => {
-    if (!hasCoords(p)) { setResolveInfo('that place isn’t plotted on the map yet'); setResolveResult('failed'); setTimeout(() => setResolveResult(null), 3000); return; }
+    if (!hasCoords(p)) { setResolveInfo('that place isn’t plotted on the map yet'); setResolveResult('failed'); setTimeout(() => setResolveResult(null), 1000); return; }
     // make sure the pin is visible (a list filter or an active route may be hiding it)
     if (route) setRoute(null);
     if (activeFolders !== null && !activeFolders.includes(p.folderId)) setActiveFolders(null);
@@ -347,7 +347,7 @@ export default function MapPage() {
         .catch((err) => { console.error('place geocoding failed', err); setResolveResult('failed'); })
         .finally(() => {
           setResolving(false);
-          setTimeout(() => setResolveResult(null), 4500);
+          setTimeout(() => setResolveResult(null), 1000);
         });
     };
 
@@ -542,7 +542,7 @@ export default function MapPage() {
             { label: 'zoom out', Icon: Minus, onClick: () => zoomBy(-1) },
             { label: 'show all pins', Icon: Globe, onClick: showAll },
             { label: tilted ? 'flat map' : '3d buildings', Icon: Box, onClick: () => setTilted(!!(mapApi.current && mapApi.current.toggleTilt())), active: tilted },
-            { label: 'my location', Icon: LocateFixed, onClick: () => mapApi.current && mapApi.current.locate((msg) => { setResolveResult('failed'); setResolveInfo(msg); setTimeout(() => setResolveResult(null), 3000); }) },
+            { label: 'my location', Icon: LocateFixed, onClick: () => mapApi.current && mapApi.current.locate((msg) => { setResolveResult('failed'); setResolveInfo(msg); setTimeout(() => setResolveResult(null), 1000); }) },
           ].map(({ label, Icon, onClick, active }) => (
             <button
               key={label}
